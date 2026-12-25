@@ -184,31 +184,30 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
 
     setBusy(true);
     try {
-      const payload = {
+      const baseFields = {
         name: svcName.trim(),
         description: svcDesc.trim(),
         priceCents,
         currency: "USD",
         durationMinutes,
         category: svcCategory,
-        active: true,
       };
       if (!live) {
         const now = new Date().toISOString();
         if (editingId) {
-          setMyServices((prev) => prev.map((item) => (item.id === editingId ? { ...item, ...payload, updatedAt: now } : item)));
+          setMyServices((prev) => prev.map((item) => (item.id === editingId ? { ...item, ...baseFields, updatedAt: now } : item)));
         } else {
-          setMyServices((prev) => [{ id: `demo-${Date.now()}`, providerId: "demo-self", ...payload, createdAt: now, updatedAt: now }, ...prev]);
+          setMyServices((prev) => [{ id: `demo-${Date.now()}`, providerId: "demo-self", ...baseFields, active: true, createdAt: now, updatedAt: now }, ...prev]);
         }
         setFormOpen(false);
         show(p.catalog.saved);
         return;
       }
       if (editingId) {
-        const updated = await updateProviderService(editingId, payload);
+        const updated = await updateProviderService(editingId, baseFields);
         setMyServices((prev) => prev.map((item) => (item.id === editingId ? updated : item)));
       } else {
-        const created = await createProviderService(payload);
+        const created = await createProviderService({ ...baseFields, active: true });
         setMyServices((prev) => [created, ...prev]);
       }
       setFormOpen(false);
