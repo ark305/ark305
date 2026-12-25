@@ -778,6 +778,7 @@ export const en: typeof es = {
         sharing: "Sending…",
         shared: "Location updated",
         lastFix: "Last position sent",
+        unavailable: "Couldn't read your GPS. Allow location access and try again.",
       },
       errorGeneric: "Couldn't complete the action.",
       errorProviderOnly: "You need to be an approved provider for this action.",

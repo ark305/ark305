@@ -322,11 +322,21 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
     if (typeof navigator !== "undefined" && navigator.geolocation) {
       navigator.geolocation.getCurrentPosition(
         (pos) => void submitFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy ?? null),
-        () => void submitFix(25.7617, -80.1918, 25),
+        () => {
+          if (!live) {
+            void submitFix(25.7617, -80.1918, 25);
+          } else {
+            setBusy(false);
+            show(p.gps.unavailable);
+          }
+        },
         { enableHighAccuracy: true, timeout: 6000 },
       );
-    } else {
+    } else if (!live) {
       await submitFix(25.7617, -80.1918, 25);
+    } else {
+      setBusy(false);
+      show(p.gps.unavailable);
     }
   };
 

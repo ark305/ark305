@@ -776,6 +776,7 @@ export const es = {
         sharing: "Enviando…",
         shared: "Ubicación actualizada",
         lastFix: "Última posición enviada",
+        unavailable: "No pudimos leer tu GPS. Permite el acceso a la ubicación e intenta de nuevo.",
       },
       errorGeneric: "No se pudo completar la acción.",
       errorProviderOnly: "Necesitas ser proveedor aprobado para esta acción.",
