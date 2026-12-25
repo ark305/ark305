@@ -564,16 +564,14 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
             >
               {busy ? p.gps.sharing : p.gps.shareNow}
             </button>
-            {onDuty && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void sendGpsFix(false)}
-                className="h-10 rounded-full border border-white/15 px-4 text-xs font-semibold text-cream"
-              >
-                {p.gps.offDuty}
-              </button>
-            )}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void sendGpsFix(false)}
+              className="h-10 rounded-full border border-white/15 px-4 text-xs font-semibold text-cream disabled:opacity-60"
+            >
+              {p.gps.offDuty}
+            </button>
           </div>
 
           {lastFix && (
