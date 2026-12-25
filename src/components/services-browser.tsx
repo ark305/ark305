@@ -43,6 +43,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
   const [loadingMore, setLoadingMore] = useState(false);
   const [mode, setMode] = useState<Mode>("demo");
   const [error, setError] = useState<string | null>(null);
+  const [errorSource, setErrorSource] = useState<"search" | "more" | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
   const [loading, setLoading] = useState(false);
 
@@ -63,6 +64,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
         if (!arkApiReady || !token) {
           setMode("demo");
           setError(null);
+          setErrorSource(null);
           setHasMore(false);
           const norm = query.trim().toLowerCase();
           setItems(
@@ -77,6 +79,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
         }
         setLoading(true);
         setError(null);
+        setErrorSource(null);
         try {
           const res = await searchServices(
             {
@@ -97,6 +100,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
           setItems([]);
           setHasMore(false);
           setError(t.api.errorLoad);
+          setErrorSource("search");
         } finally {
           if (active) setLoading(false);
         }
@@ -114,6 +118,8 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
   const loadMoreServices = async () => {
     if (mode !== "live" || loadingMore) return;
     setLoadingMore(true);
+    setError(null);
+    setErrorSource(null);
     try {
       const res = await searchServices({
         q: query.trim() || undefined,
@@ -125,6 +131,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
       setHasMore(res.items.length === PAGE_SIZE);
     } catch {
       setError(t.api.errorLoad);
+      setErrorSource("more");
     } finally {
       setLoadingMore(false);
     }
@@ -241,7 +248,11 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
       {error && (
         <div role="alert" className="flex items-center justify-between gap-3 rounded-[18px] border border-[#E07A8F]/35 bg-[#E07A8F]/10 px-4 py-3 text-xs text-[#E07A8F]">
           <span>{error}</span>
-          <button type="button" onClick={retrySearch} className="shrink-0 rounded-full border border-[#E07A8F]/50 px-3 py-1 font-bold text-white">
+          <button
+            type="button"
+            onClick={() => (errorSource === "more" ? void loadMoreServices() : retrySearch())}
+            className="shrink-0 rounded-full border border-[#E07A8F]/50 px-3 py-1 font-bold text-white"
+          >
             {t.api.retry}
           </button>
         </div>
