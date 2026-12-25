@@ -31,7 +31,7 @@ import type { Locale } from "@/lib/locale";
 import { useToast } from "./toast";
 
 type Tab = "approval" | "catalog" | "ghl" | "gps";
-type Mode = "demo" | "live" | "error";
+type Mode = "loading" | "demo" | "live" | "error";
 
 const INPUT = "h-11 w-full rounded-[14px] border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white outline-none focus:border-gold";
 
@@ -42,7 +42,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   const { show } = useToast();
 
   const [tab, setTab] = useState<Tab>("catalog");
-  const [mode, setMode] = useState<Mode>("demo");
+  const [mode, setMode] = useState<Mode>(() => (arkApiReady ? "loading" : "demo"));
   const [loadError, setLoadError] = useState<string | null>(null);
   const [reloadTick, setReloadTick] = useState(0);
 
@@ -54,7 +54,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   const [busy, setBusy] = useState(false);
 
   // Catalog state
-  const [myServices, setMyServices] = useState<ProviderService[]>(() => getDemoProviderServices(locale).slice(0, 2));
+  const [myServices, setMyServices] = useState<ProviderService[]>(() => (arkApiReady ? [] : getDemoProviderServices(locale).slice(0, 2)));
   const [hasMoreServices, setHasMoreServices] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -101,6 +101,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
         return;
       }
 
+      setMode("loading");
       setLoadError(null);
       setIsOperator(false);
       setQueue([]);
@@ -156,6 +157,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   const retryLoad = useCallback(() => setReloadTick((n) => n + 1), []);
 
   const handleApply = async () => {
+    if (mode === "loading") return;
     setBusy(true);
     try {
       if (mode === "demo") {
@@ -208,6 +210,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
 
   const handleSaveService = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === "loading") return;
     const priceCents = Math.max(0, Math.round(Number(svcPrice) * 100));
     const durationMinutes = Math.max(1, Math.round(Number(svcDuration)));
     if (!svcName.trim() || !Number.isFinite(priceCents) || !Number.isFinite(durationMinutes)) return;
@@ -264,6 +267,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   };
 
   const handleDeactivate = async (id: string) => {
+    if (mode === "loading") return;
     setBusy(true);
     try {
       if (mode === "demo") {
@@ -283,6 +287,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
 
   const handleConnectGhl = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mode === "loading") return;
     const loc = locationId.trim();
     const tokenValue = ghlToken.trim();
     if (!loc || !tokenValue) return;
@@ -325,6 +330,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   };
 
   const handleDisconnectGhl = async () => {
+    if (mode === "loading") return;
     setBusy(true);
     try {
       if (mode === "demo") {
@@ -343,6 +349,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   };
 
   const sendGpsFix = (nextDuty: boolean) => {
+    if (mode === "loading") return;
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       show(p.gps.unavailable);
       return;
@@ -396,7 +403,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
           <h2 className="font-display text-xl font-semibold text-white">{p.hubTitle}</h2>
           <p className="text-[12px] text-mute">{p.hubSub}</p>
         </div>
-        {mode !== "error" && (
+        {(mode === "live" || mode === "demo") && (
           <span
             className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
               live ? "bg-teal/15 text-teal" : "border border-gold/30 bg-gold/10 text-gold-soft"
