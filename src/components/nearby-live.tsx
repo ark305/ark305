@@ -184,7 +184,7 @@ export function NearbyLive({ locale, providerDirectory = {} }: { locale: Locale;
           {items.map((p) => {
             const dir = providerDirectory[p.providerId];
             const displayName = p.label ?? dir?.name ?? n.verifiedProvider;
-            const approxArea = p.area || dir?.area || n.approxArea;
+            const approxArea = p.area || n.approxArea;
             return (
               <div key={p.providerId} className="flex items-center justify-between gap-3 rounded-[16px] border border-white/10 bg-white/[0.03] px-3 py-2.5">
                 <div className="min-w-0">
