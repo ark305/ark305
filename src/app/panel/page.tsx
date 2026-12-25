@@ -6,6 +6,7 @@ import { IconChevron } from "@/components/icons";
 import { Photo } from "@/components/photo";
 import { BusinessPanel } from "@/components/business-panel";
 import { BusinessStart } from "@/components/business-start";
+import { ProviderTools } from "@/components/provider-tools";
 import { SellerAi } from "@/components/seller-ai";
 import { SidePill } from "@/components/side-switch";
 import { getItem } from "@/lib/catalog";
@@ -129,6 +130,7 @@ export default async function PanelPage() {
           </>
         )}
 
+        <ProviderTools locale={locale} initialKind={me.kind} />
         <SellerAi tone={business ? "business" : "lifestyle"} locale={locale} name={me.name} handle={me.handle} services={me.services.map((s) => ({ title: s.title[locale], price: s.price }))} />
       </div>
 
