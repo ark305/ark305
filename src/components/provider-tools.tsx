@@ -53,6 +53,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
 
   // Catalog state
   const [myServices, setMyServices] = useState<ProviderService[]>(DEMO_PROVIDER_SERVICES.slice(0, 2));
+  const [hasMoreServices, setHasMoreServices] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [svcName, setSvcName] = useState("");
@@ -100,7 +101,10 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
       if (!active) return;
 
       if (appRes.status === "fulfilled") setApplication(appRes.value.application);
-      if (svcRes.status === "fulfilled") setMyServices(svcRes.value.items);
+      if (svcRes.status === "fulfilled") {
+        setMyServices(svcRes.value.items);
+        setHasMoreServices(svcRes.value.items.length === 50);
+      }
       if (ghlRes.status === "fulfilled") {
         setGhl(ghlRes.value);
         setLocationId(ghlRes.value.locationId ?? "");
@@ -214,6 +218,20 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
       show(p.catalog.saved);
     } catch (err) {
       show(err instanceof ArkApiError && err.status === 403 ? p.errorProviderOnly : p.errorGeneric);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleLoadMoreServices = async () => {
+    if (!live || busy) return;
+    setBusy(true);
+    try {
+      const res = await listMyServices({ limit: 50, offset: myServices.length });
+      setMyServices((prev) => [...prev, ...res.items]);
+      setHasMoreServices(res.items.length === 50);
+    } catch {
+      setHasMoreServices(false);
     } finally {
       setBusy(false);
     }
@@ -470,6 +488,16 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
                   </div>
                 </div>
               ))}
+              {hasMoreServices && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleLoadMoreServices()}
+                  className="h-9 rounded-full border border-white/15 bg-white/[0.04] text-xs font-semibold text-cream disabled:opacity-60"
+                >
+                  {t.api.services.loadMore}
+                </button>
+              )}
             </div>
           )}
         </div>

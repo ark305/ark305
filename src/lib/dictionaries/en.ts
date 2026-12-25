@@ -687,6 +687,7 @@ export const en: typeof es = {
       freeSlots: "Upcoming free slots",
       noSlots: "No free slots in the next few days.",
       loading: "Loading…",
+      loadMore: "Load more",
       close: "Close",
     },
     nearby: {

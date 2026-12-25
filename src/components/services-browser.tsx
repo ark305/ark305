@@ -28,6 +28,8 @@ function nextFiveDaysWindow() {
   return { startDate: start.toISOString(), endDate: end.toISOString(), timezone };
 }
 
+const PAGE_SIZE = 50;
+
 export function ServicesBrowser({ locale }: { locale: Locale }) {
   const t = dict(locale);
   const s = t.api.services;
@@ -36,6 +38,8 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ServiceCategory | "all">("all");
   const [items, setItems] = useState<ProviderService[]>(DEMO_PROVIDER_SERVICES);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [live, setLive] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -49,6 +53,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
     const token = arkApiReady ? await getAccessToken() : null;
     if (!arkApiReady || !token) {
       setLive(false);
+      setHasMore(false);
       const norm = q.trim().toLowerCase();
       setItems(
         DEMO_PROVIDER_SERVICES.filter(
@@ -65,17 +70,39 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
       const res = await searchServices({
         q: q.trim() || undefined,
         category: cat === "all" ? undefined : cat,
-        limit: 50,
+        limit: PAGE_SIZE,
+        offset: 0,
       });
       setItems(res.items);
+      setHasMore(res.items.length === PAGE_SIZE);
       setLive(true);
     } catch {
       setLive(false);
+      setHasMore(false);
       setItems(DEMO_PROVIDER_SERVICES);
     } finally {
       setLoading(false);
     }
   }, []);
+
+  const loadMoreServices = async () => {
+    if (!live || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const res = await searchServices({
+        q: query.trim() || undefined,
+        category: category === "all" ? undefined : category,
+        limit: PAGE_SIZE,
+        offset: items.length,
+      });
+      setItems((prev) => [...prev, ...res.items]);
+      setHasMore(res.items.length === PAGE_SIZE);
+    } catch {
+      setHasMore(false);
+    } finally {
+      setLoadingMore(false);
+    }
+  };
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -217,6 +244,16 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
               </div>
             </button>
           ))}
+          {hasMore && (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void loadMoreServices()}
+              className="h-11 rounded-full border border-white/15 bg-white/[0.04] text-sm font-semibold text-cream disabled:opacity-60"
+            >
+              {loadingMore ? s.loading : s.loadMore}
+            </button>
+          )}
         </div>
       )}
 

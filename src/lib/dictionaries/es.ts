@@ -685,6 +685,7 @@ export const es = {
       freeSlots: "Horarios libres próximos",
       noSlots: "Sin horarios libres en los próximos días.",
       loading: "Cargando…",
+      loadMore: "Cargar más",
       close: "Cerrar",
     },
     nearby: {
