@@ -663,6 +663,8 @@ export const en: typeof es = {
   api: {
     demoBadge: "Demo mode · no ark305-api",
     liveBadge: "Live · ark305-api",
+    errorLoad: "Couldn't load data from ark305-api.",
+    retry: "Retry",
     categories: {
       all: "All",
       transport: "Transport",
@@ -702,6 +704,9 @@ export const en: typeof es = {
       agoMin: (m: number) => `${m}m ago`,
       originBrickell: "Center: Brickell, Miami (demo)",
       originGps: "Center: your GPS location",
+      radarNote: "Distance radar (approx. range, not a map)",
+      verifiedProvider: "Verified provider",
+      approxArea: "Nearby area",
     },
     provider: {
       hubTitle: "Provider operations",

@@ -661,6 +661,8 @@ export const es = {
   api: {
     demoBadge: "Modo demo · sin ark305-api",
     liveBadge: "En vivo · ark305-api",
+    errorLoad: "No se pudieron cargar los datos de ark305-api.",
+    retry: "Reintentar",
     categories: {
       all: "Todos",
       transport: "Transporte",
@@ -700,6 +702,9 @@ export const es = {
       agoMin: (m: number) => `hace ${m} min`,
       originBrickell: "Centro: Brickell, Miami (demo)",
       originGps: "Centro: tu ubicación GPS",
+      radarNote: "Radar de distancia (rango aprox., no es mapa)",
+      verifiedProvider: "Proveedor verificado",
+      approxArea: "Área cercana",
     },
     provider: {
       hubTitle: "Operación del proveedor",

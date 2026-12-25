@@ -120,3 +120,20 @@ export async function recentProfiles(limit = 24): Promise<Profile[]> {
   const { data } = await supabase.from("profiles").select("*").order("created_at", { ascending: false }).limit(limit).returns<ProfileRow[]>();
   return (data ?? []).map((r) => toProfile(r, []));
 }
+
+// Mapa id -> { name, area } para mostrar nombres y zonas aproximadas en búsquedas cercanas sin exponer coordenadas.
+export async function recentProviderDirectory(limit = 100): Promise<Record<string, { name: string; area: string }>> {
+  if (!supabaseReady) return {};
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("profiles")
+    .select("id,name,area")
+    .eq("kind", "provider")
+    .limit(limit)
+    .returns<Pick<ProfileRow, "id" | "name" | "area">[]>();
+  const map: Record<string, { name: string; area: string }> = {};
+  for (const row of data ?? []) {
+    map[row.id] = { name: row.name, area: row.area };
+  }
+  return map;
+}

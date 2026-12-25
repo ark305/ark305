@@ -6,6 +6,18 @@ import { supabaseReady } from "./supabase/config";
 export const ARK_API_URL = (process.env.NEXT_PUBLIC_ARK_API_URL ?? "").replace(/\/+$/, "");
 export const arkApiReady = Boolean(ARK_API_URL);
 
+const API_TIMEOUT_MS = 12_000;
+
+function isAllowedApiUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:") return true;
+    return parsed.protocol === "http:" && (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1");
+  } catch {
+    return false;
+  }
+}
+
 export const SERVICE_CATEGORIES = ["transport", "water", "dining", "nightlife", "home", "content", "other"] as const;
 export type ServiceCategory = (typeof SERVICE_CATEGORIES)[number];
 
@@ -141,6 +153,9 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!arkApiReady) {
     throw new ArkApiError(503, "api_not_configured", "ARK API URL is not configured");
   }
+  if (!isAllowedApiUrl(ARK_API_URL)) {
+    throw new ArkApiError(400, "insecure_api_url", "ARK API URL must use HTTPS");
+  }
   const token = await getAccessToken();
   if (!token) {
     throw new ArkApiError(401, "unauthorized", "Sign in required");
@@ -150,7 +165,33 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (init.body && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
-  const res = await fetch(`${ARK_API_URL}${path}`, { ...init, headers, cache: "no-store" });
+
+  const controller = new AbortController();
+  let timedOut = false;
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+  }
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, API_TIMEOUT_MS);
+
+  let res: Response;
+  try {
+    res = await fetch(`${ARK_API_URL}${path}`, { ...init, headers, cache: "no-store", signal: controller.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw new ArkApiError(504, "timeout", "Request timed out");
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
+  }
+
   const text = await res.text();
   let parsed: unknown = null;
   if (text) {
@@ -171,7 +212,10 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 // --- Provider Services Catalog ---
 
-export function searchServices(params: { q?: string; category?: ServiceCategory; providerId?: string; limit?: number; offset?: number } = {}) {
+export function searchServices(
+  params: { q?: string; category?: ServiceCategory; providerId?: string; limit?: number; offset?: number } = {},
+  signal?: AbortSignal,
+) {
   const sp = new URLSearchParams();
   if (params.q?.trim()) sp.set("q", params.q.trim());
   if (params.category) sp.set("category", params.category);
@@ -179,19 +223,19 @@ export function searchServices(params: { q?: string; category?: ServiceCategory;
   if (params.limit !== undefined) sp.set("limit", String(params.limit));
   if (params.offset !== undefined) sp.set("offset", String(params.offset));
   const qs = sp.toString();
-  return apiFetch<ServicesPage>(`/services${qs ? `?${qs}` : ""}`);
+  return apiFetch<ServicesPage>(`/services${qs ? `?${qs}` : ""}`, { signal });
 }
 
-export function listMyServices(params: { limit?: number; offset?: number } = {}) {
+export function listMyServices(params: { limit?: number; offset?: number } = {}, signal?: AbortSignal) {
   const sp = new URLSearchParams();
   if (params.limit !== undefined) sp.set("limit", String(params.limit));
   if (params.offset !== undefined) sp.set("offset", String(params.offset));
   const qs = sp.toString();
-  return apiFetch<ServicesPage>(`/services/mine${qs ? `?${qs}` : ""}`);
+  return apiFetch<ServicesPage>(`/services/mine${qs ? `?${qs}` : ""}`, { signal });
 }
 
-export function getServiceById(id: string) {
-  return apiFetch<ProviderService>(`/services/${encodeURIComponent(id)}`);
+export function getServiceById(id: string, signal?: AbortSignal) {
+  return apiFetch<ProviderService>(`/services/${encodeURIComponent(id)}`, { signal });
 }
 
 export function createProviderService(input: ServiceWriteInput) {
@@ -212,31 +256,31 @@ export function shareLocation(fix: LocationFixInput) {
   return apiFetch<StoredLocation>("/tracking/location", { method: "POST", body: JSON.stringify(fix) });
 }
 
-export function getNearbyProviders(origin: { latitude: number; longitude: number; radiusKm?: number }) {
+export function getNearbyProviders(origin: { latitude: number; longitude: number; radiusKm?: number }, signal?: AbortSignal) {
   const sp = new URLSearchParams({
     latitude: origin.latitude.toFixed(6),
     longitude: origin.longitude.toFixed(6),
   });
   if (origin.radiusKm !== undefined) sp.set("radiusKm", String(origin.radiusKm));
-  return apiFetch<NearbyResponse>(`/tracking/nearby?${sp.toString()}`);
+  return apiFetch<NearbyResponse>(`/tracking/nearby?${sp.toString()}`, { signal });
 }
 
-export function listTrackedLocations() {
-  return apiFetch<{ staleAfterMinutes: number; items: TrackedLocation[] }>("/tracking/locations");
+export function listTrackedLocations(signal?: AbortSignal) {
+  return apiFetch<{ staleAfterMinutes: number; items: TrackedLocation[] }>("/tracking/locations", { signal });
 }
 
 // --- Provider Approval ---
 
-export function getMyProviderApplication() {
-  return apiFetch<{ application: ProviderApplication | null }>("/profiles/me/provider-application");
+export function getMyProviderApplication(signal?: AbortSignal) {
+  return apiFetch<{ application: ProviderApplication | null }>("/profiles/me/provider-application", { signal });
 }
 
 export function applyAsProvider() {
   return apiFetch<{ application: ProviderApplication }>("/profiles/me/provider-application", { method: "POST" });
 }
 
-export function listProviderApplications(status: ProviderApplicationStatus = "pending") {
-  return apiFetch<{ items: ProviderApplication[] }>(`/profiles/provider-applications?status=${status}`);
+export function listProviderApplications(status: ProviderApplicationStatus = "pending", signal?: AbortSignal) {
+  return apiFetch<{ items: ProviderApplication[] }>(`/profiles/provider-applications?status=${status}`, { signal });
 }
 
 export function decideProviderApplication(userId: string, decision: "approve" | "reject") {
@@ -248,8 +292,8 @@ export function decideProviderApplication(userId: string, decision: "approve" | 
 
 // --- GoHighLevel Sub-Accounts & Calendars ---
 
-export function getMyGhlAccount() {
-  return apiFetch<GhlAccountStatus>("/ghl/account");
+export function getMyGhlAccount(signal?: AbortSignal) {
+  return apiFetch<GhlAccountStatus>("/ghl/account", { signal });
 }
 
 export function connectGhlAccount(input: GhlConnectInput) {
@@ -260,140 +304,145 @@ export function disconnectGhlAccount() {
   return apiFetch<GhlAccountStatus>("/ghl/account", { method: "DELETE" });
 }
 
-export function listGhlAccounts() {
-  return apiFetch<{ items: GhlAccountStatus[] }>("/ghl/accounts");
+export function listGhlAccounts(signal?: AbortSignal) {
+  return apiFetch<{ items: GhlAccountStatus[] }>("/ghl/accounts", { signal });
 }
 
-export function listGhlCalendars(providerId?: string) {
+export function listGhlCalendars(providerId?: string, signal?: AbortSignal) {
   const qs = providerId ? `?providerId=${encodeURIComponent(providerId)}` : "";
-  return apiFetch<{ items: GhlCalendar[] }>(`/ghl/calendars${qs}`);
+  return apiFetch<{ items: GhlCalendar[] }>(`/ghl/calendars${qs}`, { signal });
 }
 
-export function getGhlFreeSlots(calendarId: string, params: { startDate: string; endDate: string; timezone?: string; providerId?: string }) {
+export function getGhlFreeSlots(
+  calendarId: string,
+  params: { startDate: string; endDate: string; timezone?: string; providerId?: string },
+  signal?: AbortSignal,
+) {
   const sp = new URLSearchParams({ startDate: params.startDate, endDate: params.endDate });
   if (params.timezone) sp.set("timezone", params.timezone);
   if (params.providerId) sp.set("providerId", params.providerId);
-  return apiFetch<GhlAvailability>(`/ghl/calendars/${encodeURIComponent(calendarId)}/free-slots?${sp.toString()}`);
+  return apiFetch<GhlAvailability>(`/ghl/calendars/${encodeURIComponent(calendarId)}/free-slots?${sp.toString()}`, { signal });
 }
 
-// --- Demo-first fallback datasets (clearly labeled in UI when API/session is unavailable) ---
+// --- Demo-first fallback datasets (used ONLY when NEXT_PUBLIC_ARK_API_URL or Supabase session is missing) ---
 
-const NOW_ISO = "2026-12-24T16:00:00.000Z";
+const DEMO_TS = "2026-01-01T12:00:00.000Z";
 
-export const DEMO_PROVIDER_SERVICES: ProviderService[] = [
-  {
-    id: "demo-svc-1",
-    providerId: "demo-provider-lente305",
-    name: "Sesión editorial + reels en Brickell",
-    description: "Fotografía y 2 reels editados en 24h para marca personal o negocio.",
-    priceCents: 28000,
-    currency: "USD",
-    durationMinutes: 120,
-    category: "content",
-    active: true,
-    createdAt: NOW_ISO,
-    updatedAt: NOW_ISO,
-  },
-  {
-    id: "demo-svc-2",
-    providerId: "demo-provider-bluewater",
-    name: "Charter privado 48ft Biscayne Bay",
-    description: "Capitán certificado, hielo, agua y parada en sandbar para hasta 10 personas.",
-    priceCents: 125000,
-    currency: "USD",
-    durationMinutes: 240,
-    category: "water",
-    active: true,
-    createdAt: NOW_ISO,
-    updatedAt: NOW_ISO,
-  },
-  {
-    id: "demo-svc-3",
-    providerId: "demo-provider-blackcar",
-    name: "SUV Escalade con chofer (aeropuerto / eventos)",
-    description: "Traslado privado puerta a puerta en Brickell, Miami Beach y MIA.",
-    priceCents: 18500,
-    currency: "USD",
-    durationMinutes: 90,
-    category: "transport",
-    active: true,
-    createdAt: NOW_ISO,
-    updatedAt: NOW_ISO,
-  },
-  {
-    id: "demo-svc-4",
-    providerId: "demo-provider-chefadri",
-    name: "Chef privado · cena de 4 tiempos",
-    description: "Menú mediterráneo-caribeño a domicilio, compras y limpieza incluidos.",
-    priceCents: 45000,
-    currency: "USD",
-    durationMinutes: 180,
-    category: "dining",
-    active: true,
-    createdAt: NOW_ISO,
-    updatedAt: NOW_ISO,
-  },
-  {
-    id: "demo-svc-5",
-    providerId: "demo-provider-noches305",
-    name: "Mesa VIP + host en Wynwood / Beach",
-    description: "Coordinación de entrada prioritaria y mesa reservada sin fila.",
-    priceCents: 35000,
-    currency: "USD",
-    durationMinutes: 180,
-    category: "nightlife",
-    active: true,
-    createdAt: NOW_ISO,
-    updatedAt: NOW_ISO,
-  },
-  {
-    id: "demo-svc-6",
-    providerId: "demo-provider-casalimpia",
-    name: "Limpieza profunda + turnover Airbnb",
-    description: "Equipo de 2 personas con insumos ecológicos y checklist fotográfico.",
-    priceCents: 16000,
-    currency: "USD",
-    durationMinutes: 150,
-    category: "home",
-    active: true,
-    createdAt: NOW_ISO,
-    updatedAt: NOW_ISO,
-  },
-];
+export function getDemoProviderServices(locale: "es" | "en"): ProviderService[] {
+  const es = locale === "es";
+  return [
+    {
+      id: "demo-svc-1",
+      providerId: "demo-provider-lente305",
+      name: es ? "Sesión editorial + reels en Brickell" : "Editorial shoot + reels in Brickell",
+      description: es ? "Fotografía y 2 reels editados en 24h para marca personal o negocio." : "Photography and 2 edited reels delivered in 24h for personal brands or businesses.",
+      priceCents: 28000,
+      currency: "USD",
+      durationMinutes: 120,
+      category: "content",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+    {
+      id: "demo-svc-2",
+      providerId: "demo-provider-bluewater",
+      name: es ? "Charter privado 48ft Biscayne Bay" : "48ft Private Charter · Biscayne Bay",
+      description: es ? "Capitán certificado, hielo, agua y parada en sandbar para hasta 10 personas." : "Licensed captain, ice, water and sandbar stop for up to 10 guests.",
+      priceCents: 125000,
+      currency: "USD",
+      durationMinutes: 240,
+      category: "water",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+    {
+      id: "demo-svc-3",
+      providerId: "demo-provider-blackcar",
+      name: es ? "SUV Escalade con chofer (aeropuerto / eventos)" : "Chauffeured Escalade SUV (airport / events)",
+      description: es ? "Traslado privado puerta a puerta en Brickell, Miami Beach y MIA." : "Private door-to-door transfer across Brickell, Miami Beach and MIA.",
+      priceCents: 18500,
+      currency: "USD",
+      durationMinutes: 90,
+      category: "transport",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+    {
+      id: "demo-svc-4",
+      providerId: "demo-provider-chefadri",
+      name: es ? "Chef privado · cena de 4 tiempos" : "Private chef · 4-course dinner",
+      description: es ? "Menú mediterráneo-caribeño a domicilio, compras y limpieza incluidos." : "In-home Mediterranean-Caribbean menu with grocery shopping and cleanup included.",
+      priceCents: 45000,
+      currency: "USD",
+      durationMinutes: 180,
+      category: "dining",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+    {
+      id: "demo-svc-5",
+      providerId: "demo-provider-noches305",
+      name: es ? "Mesa VIP + host en Wynwood / Beach" : "VIP table + host in Wynwood / Beach",
+      description: es ? "Coordinación de entrada prioritaria y mesa reservada sin fila." : "Priority entry coordination and reserved table with zero line.",
+      priceCents: 35000,
+      currency: "USD",
+      durationMinutes: 180,
+      category: "nightlife",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+    {
+      id: "demo-svc-6",
+      providerId: "demo-provider-casalimpia",
+      name: es ? "Limpieza profunda + turnover Airbnb" : "Deep cleaning + Airbnb turnover",
+      description: es ? "Equipo de 2 personas con insumos ecológicos y checklist fotográfico." : "2-person crew with eco supplies and photo checkout checklist.",
+      priceCents: 16000,
+      currency: "USD",
+      durationMinutes: 150,
+      category: "home",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+  ];
+}
 
-export const DEMO_NEARBY_PROVIDERS: (NearbyProvider & { label: string; category: ServiceCategory })[] = [
-  { providerId: "demo-provider-blackcar", label: "Miami Black Car · SUV", category: "transport", distanceKm: 0.8, ageSeconds: 45, latitude: 25.7652, longitude: -80.1936 },
-  { providerId: "demo-provider-lente305", label: "Lente 305 · Foto & Drone", category: "content", distanceKm: 1.4, ageSeconds: 120, latitude: 25.7711, longitude: -80.1889 },
-  { providerId: "demo-provider-chefadri", label: "Chef Adrián · Privado", category: "dining", distanceKm: 2.3, ageSeconds: 210, latitude: 25.7512, longitude: -80.2041 },
-  { providerId: "demo-provider-bluewater", label: "Blue Water · Marina", category: "water", distanceKm: 3.1, ageSeconds: 310, latitude: 25.7782, longitude: -80.1755 },
-];
+export type DemoNearbyProvider = NearbyProvider & { label: string; area: string; category: ServiceCategory };
 
-export const DEMO_GHL_CALENDARS: GhlCalendar[] = [
-  { id: "demo-cal-1", name: "Reservas Miami · Principal", description: "Disponibilidad en vivo (demo)", isActive: true },
-  { id: "demo-cal-2", name: "Llamada de cotización (15 min)", description: "Consulta rápida con el proveedor", isActive: true },
-];
+export function getDemoNearbyProviders(locale: "es" | "en"): DemoNearbyProvider[] {
+  const es = locale === "es";
+  return [
+    { providerId: "demo-provider-blackcar", label: es ? "Miami Black Car · SUV" : "Miami Black Car · SUV", area: "Brickell", category: "transport", distanceKm: 0.8, ageSeconds: 45 },
+    { providerId: "demo-provider-lente305", label: es ? "Lente 305 · Foto y Drone" : "Lente 305 · Photo & Drone", area: "Downtown Miami", category: "content", distanceKm: 1.4, ageSeconds: 120 },
+    { providerId: "demo-provider-chefadri", label: es ? "Chef Adrián · Privado" : "Chef Adrián · Private", area: "Coconut Grove", category: "dining", distanceKm: 2.3, ageSeconds: 210 },
+    { providerId: "demo-provider-bluewater", label: es ? "Blue Water · Marina" : "Blue Water · Marina", area: "Key Biscayne", category: "water", distanceKm: 3.1, ageSeconds: 310 },
+  ];
+}
 
-export const DEMO_GHL_SLOTS: Record<string, string[]> = {
-  "2026-12-26": ["10:00", "12:30", "15:00", "17:30"],
-  "2026-12-27": ["11:00", "14:00", "16:30"],
-};
+export function getDemoGhlCalendars(locale: "es" | "en"): GhlCalendar[] {
+  const es = locale === "es";
+  return [
+    { id: "demo-cal-1", name: es ? "Reservas Miami · Principal" : "Miami Bookings · Main", description: es ? "Disponibilidad de demostración" : "Demo availability", isActive: true },
+    { id: "demo-cal-2", name: es ? "Llamada de cotización (15 min)" : "Quote call (15 min)", description: es ? "Consulta rápida con el proveedor" : "Quick consultation with provider", isActive: true },
+  ];
+}
 
-export const DEMO_PROVIDER_APPLICATIONS: ProviderApplication[] = [
-  {
-    userId: "demo-applicant-1",
-    status: "pending",
-    requestedAt: NOW_ISO,
-    decidedAt: null,
-    profile: { handle: "miami.detailing", name: "Carlos Vega", kind: "member" },
-  },
-  {
-    userId: "demo-applicant-2",
-    status: "pending",
-    requestedAt: NOW_ISO,
-    decidedAt: null,
-    profile: { handle: "sunset.sax", name: "Valeria Cruz", kind: "creator" },
-  },
-];
+export function getDemoGhlSlots(): Record<string, string[]> {
+  const isoDay = (offsetDays: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offsetDays);
+    return d.toISOString().slice(0, 10);
+  };
+  return {
+    [isoDay(1)]: ["10:00", "12:30", "15:00", "17:30"],
+    [isoDay(2)]: ["11:00", "14:00", "16:30"],
+  };
+}
 
 export function formatCents(cents: number, currency: string, locale: "es" | "en") {
   try {

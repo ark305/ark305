@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import {
   applyAsProvider,
   ArkApiError,
@@ -9,11 +9,10 @@ import {
   createProviderService,
   deactivateProviderService,
   decideProviderApplication,
-  DEMO_PROVIDER_APPLICATIONS,
-  DEMO_PROVIDER_SERVICES,
   disconnectGhlAccount,
   formatCents,
   getAccessToken,
+  getDemoProviderServices,
   getMyGhlAccount,
   getMyProviderApplication,
   listMyServices,
@@ -32,6 +31,7 @@ import type { Locale } from "@/lib/locale";
 import { useToast } from "./toast";
 
 type Tab = "approval" | "catalog" | "ghl" | "gps";
+type Mode = "demo" | "live" | "error";
 
 const INPUT = "h-11 w-full rounded-[14px] border border-white/15 bg-white/[0.04] px-3.5 text-sm text-white outline-none focus:border-gold";
 
@@ -42,17 +42,19 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   const { show } = useToast();
 
   const [tab, setTab] = useState<Tab>("catalog");
-  const [live, setLive] = useState(false);
+  const [mode, setMode] = useState<Mode>("demo");
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
 
-  // Approval state
+  // Approval state — operator queue starts hidden until backend confirms operator.
   const [profileKind, setProfileKind] = useState(initialKind ?? "provider");
   const [application, setApplication] = useState<ProviderApplication | null>(null);
-  const [queue, setQueue] = useState<ProviderApplication[]>(DEMO_PROVIDER_APPLICATIONS);
-  const [isOperator, setIsOperator] = useState(true);
+  const [queue, setQueue] = useState<ProviderApplication[]>([]);
+  const [isOperator, setIsOperator] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // Catalog state
-  const [myServices, setMyServices] = useState<ProviderService[]>(DEMO_PROVIDER_SERVICES.slice(0, 2));
+  const [myServices, setMyServices] = useState<ProviderService[]>(() => getDemoProviderServices(locale).slice(0, 2));
   const [hasMoreServices, setHasMoreServices] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -81,29 +83,55 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   const [onDuty, setOnDuty] = useState(false);
   const [lastFix, setLastFix] = useState<StoredLocation | null>(null);
 
+  const live = mode === "live";
+
   useEffect(() => {
+    const controller = new AbortController();
     let active = true;
     (async () => {
       const token = arkApiReady ? await getAccessToken() : null;
       if (!active) return;
       if (!arkApiReady || !token) {
-        setLive(false);
+        setMode("demo");
+        setLoadError(null);
+        setIsOperator(false);
+        setQueue([]);
+        setMyServices(getDemoProviderServices(locale).slice(0, 2));
+        setHasMoreServices(false);
         return;
       }
-      setLive(true);
+
+      setLoadError(null);
+      setIsOperator(false);
+      setQueue([]);
 
       const [appRes, svcRes, ghlRes, queueRes] = await Promise.allSettled([
-        getMyProviderApplication(),
-        listMyServices({ limit: 50 }),
-        getMyGhlAccount(),
-        listProviderApplications("pending"),
+        getMyProviderApplication(controller.signal),
+        listMyServices({ limit: 50 }, controller.signal),
+        getMyGhlAccount(controller.signal),
+        listProviderApplications("pending", controller.signal),
       ]);
       if (!active) return;
+
+      const anyCoreOk = appRes.status === "fulfilled" || svcRes.status === "fulfilled" || ghlRes.status === "fulfilled";
+      if (!anyCoreOk) {
+        setMode("error");
+        setMyServices([]);
+        setHasMoreServices(false);
+        setLoadError(t.api.errorLoad);
+        return;
+      }
+
+      setMode("live");
+      setLoadError(null);
 
       if (appRes.status === "fulfilled") setApplication(appRes.value.application);
       if (svcRes.status === "fulfilled") {
         setMyServices(svcRes.value.items);
         setHasMoreServices(svcRes.value.items.length === 50);
+      } else {
+        setMyServices([]);
+        setHasMoreServices(false);
       }
       if (ghlRes.status === "fulfilled") {
         setGhl(ghlRes.value);
@@ -121,13 +149,16 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
     })();
     return () => {
       active = false;
+      controller.abort();
     };
-  }, []);
+  }, [locale, reloadTick, t.api.errorLoad]);
+
+  const retryLoad = useCallback(() => setReloadTick((n) => n + 1), []);
 
   const handleApply = async () => {
     setBusy(true);
     try {
-      if (!live) {
+      if (mode === "demo") {
         setApplication({ userId: "demo-user", status: "pending", requestedAt: new Date().toISOString(), decidedAt: null });
         show(p.approval.applied);
         return;
@@ -145,11 +176,6 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   const handleDecide = async (userId: string, decision: "approve" | "reject") => {
     setBusy(true);
     try {
-      if (!live) {
-        setQueue((prev) => prev.filter((item) => item.userId !== userId));
-        show(p.approval.decided);
-        return;
-      }
       await decideProviderApplication(userId, decision);
       setQueue((prev) => prev.filter((item) => item.userId !== userId));
       show(p.approval.decided);
@@ -196,7 +222,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
         durationMinutes,
         category: svcCategory,
       };
-      if (!live) {
+      if (mode === "demo") {
         const now = new Date().toISOString();
         if (editingId) {
           setMyServices((prev) => prev.map((item) => (item.id === editingId ? { ...item, ...baseFields, updatedAt: now } : item)));
@@ -231,7 +257,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
       setMyServices((prev) => [...prev, ...res.items]);
       setHasMoreServices(res.items.length === 50);
     } catch {
-      setHasMoreServices(false);
+      show(t.api.errorLoad);
     } finally {
       setBusy(false);
     }
@@ -240,7 +266,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   const handleDeactivate = async (id: string) => {
     setBusy(true);
     try {
-      if (!live) {
+      if (mode === "demo") {
         setMyServices((prev) => prev.map((item) => (item.id === id ? { ...item, active: false } : item)));
         show(p.catalog.deactivated);
         return;
@@ -257,32 +283,32 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
 
   const handleConnectGhl = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!locationId.trim() || !ghlToken.trim()) return;
+    const loc = locationId.trim();
+    const tokenValue = ghlToken.trim();
+    if (!loc || !tokenValue) return;
     setBusy(true);
     try {
-      if (!live) {
+      if (mode === "demo") {
         const now = new Date().toISOString();
         setGhl({
           providerId: "demo-self",
           connected: true,
-          locationId: locationId.trim(),
+          locationId: loc,
           pipelineId: pipelineId.trim() || null,
           pipelineStageId: stageId.trim() || null,
           connectedAt: now,
           updatedAt: now,
         });
-        setGhlToken("");
         show(p.ghl.saved);
         return;
       }
       const status = await connectGhlAccount({
-        locationId: locationId.trim(),
-        token: ghlToken.trim(),
+        locationId: loc,
+        token: tokenValue,
         pipelineId: pipelineId.trim() || null,
         pipelineStageId: stageId.trim() || null,
       });
       setGhl(status);
-      setGhlToken("");
       show(p.ghl.saved);
     } catch (err) {
       if (err instanceof ArkApiError && err.code === "ghl_invalid_credentials") {
@@ -293,6 +319,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
         show(p.errorGeneric);
       }
     } finally {
+      setGhlToken("");
       setBusy(false);
     }
   };
@@ -300,7 +327,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
   const handleDisconnectGhl = async () => {
     setBusy(true);
     try {
-      if (!live) {
+      if (mode === "demo") {
         setGhl({ providerId: "demo-self", connected: false, locationId: null, pipelineId: null, pipelineStageId: null, connectedAt: null, updatedAt: null });
         show(p.ghl.removed);
         return;
@@ -315,46 +342,42 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
     }
   };
 
-  const sendGpsFix = async (nextDuty: boolean) => {
-    setBusy(true);
-    const submitFix = async (latitude: number, longitude: number, accuracy: number | null) => {
-      try {
-        if (!live) {
-          setOnDuty(nextDuty);
-          setLastFix({ providerId: "demo-self", latitude, longitude, accuracyM: accuracy, onDuty: nextDuty, recordedAt: new Date().toISOString() });
-          show(p.gps.shared);
-          return;
-        }
-        const saved = await shareLocation({ latitude, longitude, accuracy, onDuty: nextDuty });
-        setOnDuty(saved.onDuty);
-        setLastFix(saved);
-        show(p.gps.shared);
-      } catch (err) {
-        show(err instanceof ArkApiError && err.status === 403 ? p.errorProviderOnly : p.errorGeneric);
-      } finally {
-        setBusy(false);
-      }
-    };
-
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => void submitFix(pos.coords.latitude, pos.coords.longitude, pos.coords.accuracy ?? null),
-        () => {
-          if (!live) {
-            void submitFix(25.7617, -80.1918, 25);
-          } else {
-            setBusy(false);
-            show(p.gps.unavailable);
-          }
-        },
-        { enableHighAccuracy: true, timeout: 6000 },
-      );
-    } else if (!live) {
-      await submitFix(25.7617, -80.1918, 25);
-    } else {
-      setBusy(false);
+  const sendGpsFix = (nextDuty: boolean) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
       show(p.gps.unavailable);
+      return;
     }
+    setBusy(true);
+    navigator.geolocation.getCurrentPosition(
+      (pos) => {
+        const latitude = pos.coords.latitude;
+        const longitude = pos.coords.longitude;
+        const accuracy = Number.isFinite(pos.coords.accuracy) ? pos.coords.accuracy : null;
+        void (async () => {
+          try {
+            if (mode === "demo") {
+              setOnDuty(nextDuty);
+              setLastFix({ providerId: "demo-self", latitude, longitude, accuracyM: accuracy, onDuty: nextDuty, recordedAt: new Date().toISOString() });
+              show(p.gps.shared);
+              return;
+            }
+            const saved = await shareLocation({ latitude, longitude, accuracy, onDuty: nextDuty });
+            setOnDuty(saved.onDuty);
+            setLastFix(saved);
+            show(p.gps.shared);
+          } catch (err) {
+            show(err instanceof ArkApiError && err.status === 403 ? p.errorProviderOnly : p.errorGeneric);
+          } finally {
+            setBusy(false);
+          }
+        })();
+      },
+      () => {
+        setBusy(false);
+        show(p.gps.unavailable);
+      },
+      { enableHighAccuracy: true, timeout: 6000 },
+    );
   };
 
   const statusLabel =
@@ -373,14 +396,25 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
           <h2 className="font-display text-xl font-semibold text-white">{p.hubTitle}</h2>
           <p className="text-[12px] text-mute">{p.hubSub}</p>
         </div>
-        <span
-          className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
-            live ? "bg-teal/15 text-teal" : "border border-gold/30 bg-gold/10 text-gold-soft"
-          }`}
-        >
-          {live ? t.api.liveBadge : t.api.demoBadge}
-        </span>
+        {mode !== "error" && (
+          <span
+            className={`shrink-0 rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+              live ? "bg-teal/15 text-teal" : "border border-gold/30 bg-gold/10 text-gold-soft"
+            }`}
+          >
+            {live ? t.api.liveBadge : t.api.demoBadge}
+          </span>
+        )}
       </div>
+
+      {loadError && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-[16px] border border-[#E07A8F]/35 bg-[#E07A8F]/10 px-3.5 py-2.5 text-xs text-[#E07A8F]">
+          <span>{loadError}</span>
+          <button type="button" onClick={retryLoad} className="shrink-0 rounded-full border border-[#E07A8F]/50 px-3 py-1 font-bold text-white">
+            {t.api.retry}
+          </button>
+        </div>
+      )}
 
       <div className="grid grid-cols-4 gap-1.5 rounded-full bg-white/[0.04] p-1">
         {(["catalog", "ghl", "gps", "approval"] as Tab[]).map((key) => (
@@ -586,7 +620,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
             <button
               type="button"
               disabled={busy}
-              onClick={() => void sendGpsFix(true)}
+              onClick={() => sendGpsFix(true)}
               className="gold-grad h-10 grow rounded-full text-xs font-bold text-ink disabled:opacity-60"
             >
               {busy ? p.gps.sharing : p.gps.shareNow}
@@ -594,7 +628,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
             <button
               type="button"
               disabled={busy}
-              onClick={() => void sendGpsFix(false)}
+              onClick={() => sendGpsFix(false)}
               className="h-10 rounded-full border border-white/15 px-4 text-xs font-semibold text-cream disabled:opacity-60"
             >
               {p.gps.offDuty}
@@ -627,7 +661,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
                 {busy ? p.approval.applying : p.approval.apply}
               </button>
             )}
-            {!live && profileKind === "provider" && (
+            {mode === "demo" && profileKind === "provider" && (
               <button
                 type="button"
                 onClick={() => setProfileKind("member")}
@@ -647,7 +681,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
                 queue.map((item) => (
                   <div key={item.userId} className="flex items-center justify-between gap-2 rounded-[16px] border border-white/10 bg-white/[0.025] p-3">
                     <div className="min-w-0">
-                      <p className="truncate text-[13px] font-bold text-white">{item.profile?.name ?? item.userId.slice(0, 8)}</p>
+                      <p className="truncate text-[13px] font-bold text-white">{item.profile?.name ?? p.approval.title}</p>
                       <p className="truncate text-[11px] text-mute">@{item.profile?.handle ?? "user"}</p>
                     </div>
                     <div className="flex shrink-0 gap-1.5">

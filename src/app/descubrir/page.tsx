@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { DiscoverGrid } from "@/components/discover-grid";
 import { getContext, getDictionary } from "@/lib/i18n";
 import { formatPrice, profiles } from "@/lib/mock-data";
-import { recentProfiles } from "@/lib/profiles-db";
+import { recentProfiles, recentProviderDirectory } from "@/lib/profiles-db";
 import { positions } from "@/lib/talent";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -12,7 +12,7 @@ export async function generateMetadata(): Promise<Metadata> {
 
 export default async function DiscoverPage() {
   const { locale, t, level } = await getContext();
-  const real = await recentProfiles(30);
+  const [real, providerDirectory] = await Promise.all([recentProfiles(30), recentProviderDirectory(100)]);
   const all = [...real, ...profiles.filter((p) => !real.some((r) => r.handle === p.handle))];
   const items = all.map((p) => ({
     handle: p.handle,
@@ -25,7 +25,7 @@ export default async function DiscoverPage() {
     near: p.near,
     photo: p.photo,
   }));
-  return <DiscoverGrid locale={locale} items={items} text={{ ...t.discover, talentTitle: t.talent.discoverTitle, talentSub: t.talent.discoverSub(positions.length), servicesTitle: t.api.services.discoverTitle, servicesSub: t.api.services.discoverSub }} vip={level === "vip"}
+  return <DiscoverGrid locale={locale} items={items} providerDirectory={providerDirectory} text={{ ...t.discover, talentTitle: t.talent.discoverTitle, talentSub: t.talent.discoverSub(positions.length), servicesTitle: t.api.services.discoverTitle, servicesSub: t.api.services.discoverSub }} vip={level === "vip"}
       promo={{
         title: t.money.promoteTitle,
         sub: t.money.promoteSub,

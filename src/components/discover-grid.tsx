@@ -6,7 +6,7 @@ import { useState } from "react";
 import type { Locale } from "@/lib/locale";
 import type { Kind } from "@/lib/mock-data";
 import { IconChevron, IconCrown, IconLock, IconMegaphone, IconPeople, IconSearch, IconSparkle } from "./icons";
-import { NearbyLive } from "./nearby-live";
+import { NearbyLive, type ProviderDirectory } from "./nearby-live";
 import { useToast } from "./toast";
 
 export type DiscoverItem = { handle: string; name: string; role: string; area: string; kind: Kind; kindLabel: string; near: boolean; private: boolean; photo: string | null };
@@ -29,7 +29,21 @@ type Text = {
 
 const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-export function DiscoverGrid({ locale, items, text, vip, promo }: { locale: Locale; items: DiscoverItem[]; text: Text; vip: boolean; promo: Promo }) {
+export function DiscoverGrid({
+  locale,
+  items,
+  providerDirectory,
+  text,
+  vip,
+  promo,
+}: {
+  locale: Locale;
+  items: DiscoverItem[];
+  providerDirectory?: ProviderDirectory;
+  text: Text;
+  vip: boolean;
+  promo: Promo;
+}) {
   const { show } = useToast();
   const [chip, setChip] = useState<Chip>("forYou");
   const [query, setQuery] = useState("");
@@ -107,7 +121,7 @@ export function DiscoverGrid({ locale, items, text, vip, promo }: { locale: Loca
         </div>
       </div>
 
-      {chip === "near" && <NearbyLive locale={locale} />}
+      {chip === "near" && <NearbyLive locale={locale} providerDirectory={providerDirectory} />}
 
       {shown.length === 0 ? (
         <p className="px-6 pt-10 text-center text-[15px] text-mute">{text.empty}</p>

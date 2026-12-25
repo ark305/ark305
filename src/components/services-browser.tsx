@@ -4,11 +4,11 @@ import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import {
   arkApiReady,
-  DEMO_GHL_CALENDARS,
-  DEMO_GHL_SLOTS,
-  DEMO_PROVIDER_SERVICES,
   formatCents,
   getAccessToken,
+  getDemoGhlCalendars,
+  getDemoGhlSlots,
+  getDemoProviderServices,
   getGhlFreeSlots,
   listGhlCalendars,
   searchServices,
@@ -29,6 +29,7 @@ function nextFiveDaysWindow() {
 }
 
 const PAGE_SIZE = 50;
+type Mode = "demo" | "live" | "error";
 
 export function ServicesBrowser({ locale }: { locale: Locale }) {
   const t = dict(locale);
@@ -37,10 +38,12 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
 
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState<ServiceCategory | "all">("all");
-  const [items, setItems] = useState<ProviderService[]>(DEMO_PROVIDER_SERVICES);
+  const [items, setItems] = useState<ProviderService[]>(() => getDemoProviderServices(locale));
   const [hasMore, setHasMore] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
-  const [live, setLive] = useState(false);
+  const [mode, setMode] = useState<Mode>("demo");
+  const [error, setError] = useState<string | null>(null);
+  const [reloadTick, setReloadTick] = useState(0);
   const [loading, setLoading] = useState(false);
 
   const [selected, setSelected] = useState<ProviderService | null>(null);
@@ -48,45 +51,68 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
   const [activeCal, setActiveCal] = useState<string | null>(null);
   const [slots, setSlots] = useState<Record<string, string[]>>({});
   const [calLoading, setCalLoading] = useState(false);
+  const [calError, setCalError] = useState<string | null>(null);
 
-  const loadServices = useCallback(async (q: string, cat: ServiceCategory | "all") => {
-    const token = arkApiReady ? await getAccessToken() : null;
-    if (!arkApiReady || !token) {
-      setLive(false);
-      setHasMore(false);
-      const norm = q.trim().toLowerCase();
-      setItems(
-        DEMO_PROVIDER_SERVICES.filter(
-          (item) =>
-            item.active &&
-            (cat === "all" || item.category === cat) &&
-            (!norm || item.name.toLowerCase().includes(norm) || item.description.toLowerCase().includes(norm)),
-        ),
-      );
-      return;
-    }
-    setLoading(true);
-    try {
-      const res = await searchServices({
-        q: q.trim() || undefined,
-        category: cat === "all" ? undefined : cat,
-        limit: PAGE_SIZE,
-        offset: 0,
-      });
-      setItems(res.items);
-      setHasMore(res.items.length === PAGE_SIZE);
-      setLive(true);
-    } catch {
-      setLive(false);
-      setHasMore(false);
-      setItems(DEMO_PROVIDER_SERVICES);
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    let active = true;
+    const timer = setTimeout(() => {
+      void (async () => {
+        const token = arkApiReady ? await getAccessToken() : null;
+        if (!active) return;
+        if (!arkApiReady || !token) {
+          setMode("demo");
+          setError(null);
+          setHasMore(false);
+          const norm = query.trim().toLowerCase();
+          setItems(
+            getDemoProviderServices(locale).filter(
+              (item) =>
+                item.active &&
+                (category === "all" || item.category === category) &&
+                (!norm || item.name.toLowerCase().includes(norm) || item.description.toLowerCase().includes(norm)),
+            ),
+          );
+          return;
+        }
+        setLoading(true);
+        setError(null);
+        try {
+          const res = await searchServices(
+            {
+              q: query.trim() || undefined,
+              category: category === "all" ? undefined : category,
+              limit: PAGE_SIZE,
+              offset: 0,
+            },
+            controller.signal,
+          );
+          if (!active) return;
+          setItems(res.items);
+          setHasMore(res.items.length === PAGE_SIZE);
+          setMode("live");
+        } catch (err) {
+          if (!active || (err instanceof DOMException && err.name === "AbortError")) return;
+          setMode("error");
+          setItems([]);
+          setHasMore(false);
+          setError(t.api.errorLoad);
+        } finally {
+          if (active) setLoading(false);
+        }
+      })();
+    }, 150);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query, category, locale, reloadTick, t.api.errorLoad]);
+
+  const retrySearch = useCallback(() => setReloadTick((v) => v + 1), []);
 
   const loadMoreServices = async () => {
-    if (!live || loadingMore) return;
+    if (mode !== "live" || loadingMore) return;
     setLoadingMore(true);
     try {
       const res = await searchServices({
@@ -98,31 +124,26 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
       setItems((prev) => [...prev, ...res.items]);
       setHasMore(res.items.length === PAGE_SIZE);
     } catch {
-      setHasMore(false);
+      setError(t.api.errorLoad);
     } finally {
       setLoadingMore(false);
     }
   };
-
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      void loadServices(query, category);
-    }, 150);
-    return () => clearTimeout(timer);
-  }, [query, category, loadServices]);
 
   const openAvailability = async (svc: ProviderService) => {
     setSelected(svc);
     setCalendars([]);
     setActiveCal(null);
     setSlots({});
+    setCalError(null);
     setCalLoading(true);
 
     const token = arkApiReady ? await getAccessToken() : null;
     if (!arkApiReady || !token) {
-      setCalendars(DEMO_GHL_CALENDARS);
-      setActiveCal(DEMO_GHL_CALENDARS[0]?.id ?? null);
-      setSlots(DEMO_GHL_SLOTS);
+      const demoCals = getDemoGhlCalendars(locale);
+      setCalendars(demoCals);
+      setActiveCal(demoCals[0]?.id ?? null);
+      setSlots(getDemoGhlSlots());
       setCalLoading(false);
       return;
     }
@@ -139,6 +160,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
     } catch {
       setCalendars([]);
       setSlots({});
+      setCalError(t.api.errorLoad);
     } finally {
       setCalLoading(false);
     }
@@ -147,9 +169,10 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
   const selectCalendar = async (calId: string) => {
     if (!selected) return;
     setActiveCal(calId);
+    setCalError(null);
     const token = arkApiReady ? await getAccessToken() : null;
     if (!arkApiReady || !token) {
-      setSlots(DEMO_GHL_SLOTS);
+      setSlots(getDemoGhlSlots());
       return;
     }
     setCalLoading(true);
@@ -158,6 +181,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
       setSlots(avail.slots ?? {});
     } catch {
       setSlots({});
+      setCalError(t.api.errorLoad);
     } finally {
       setCalLoading(false);
     }
@@ -172,13 +196,15 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
           <Link href="/descubrir" className="text-[13px] font-semibold text-mute">
             ← {t.nav.discover}
           </Link>
-          <span
-            className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
-              live ? "bg-teal/15 text-teal" : "border border-gold/30 bg-gold/10 text-gold-soft"
-            }`}
-          >
-            {live ? t.api.liveBadge : t.api.demoBadge}
-          </span>
+          {mode !== "error" && (
+            <span
+              className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                mode === "live" ? "bg-teal/15 text-teal" : "border border-gold/30 bg-gold/10 text-gold-soft"
+              }`}
+            >
+              {mode === "live" ? t.api.liveBadge : t.api.demoBadge}
+            </span>
+          )}
         </div>
         <h1 className="font-display text-[32px] leading-tight font-semibold text-white">{s.title}</h1>
         <p className="text-sm text-mute">{s.sub}</p>
@@ -212,9 +238,18 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
         ))}
       </div>
 
+      {error && (
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-[18px] border border-[#E07A8F]/35 bg-[#E07A8F]/10 px-4 py-3 text-xs text-[#E07A8F]">
+          <span>{error}</span>
+          <button type="button" onClick={retrySearch} className="shrink-0 rounded-full border border-[#E07A8F]/50 px-3 py-1 font-bold text-white">
+            {t.api.retry}
+          </button>
+        </div>
+      )}
+
       {loading ? (
         <p className="py-10 text-center text-sm text-mute">{s.loading}</p>
-      ) : items.length === 0 ? (
+      ) : !error && items.length === 0 ? (
         <p className="py-10 text-center text-sm text-mute">{s.empty}</p>
       ) : (
         <div className="flex flex-col gap-3">
@@ -285,6 +320,17 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
               <p className="text-[13px] font-bold text-white">{s.calendars}</p>
               {calLoading ? (
                 <p className="text-xs text-mute">{s.loading}</p>
+              ) : calError ? (
+                <div role="alert" className="flex items-center justify-between gap-2 text-xs text-[#E07A8F]">
+                  <span>{calError}</span>
+                  <button
+                    type="button"
+                    onClick={() => void openAvailability(selected)}
+                    className="shrink-0 rounded-full border border-[#E07A8F]/50 px-3 py-1 font-bold text-white"
+                  >
+                    {t.api.retry}
+                  </button>
+                </div>
               ) : calendars.length === 0 ? (
                 <p className="text-xs text-mute">{s.noCalendars}</p>
               ) : (
