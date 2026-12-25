@@ -180,8 +180,10 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
   }, API_TIMEOUT_MS);
 
   let res: Response;
+  let text: string;
   try {
     res = await fetch(`${ARK_API_URL}${path}`, { ...init, headers, cache: "no-store", signal: controller.signal });
+    text = await res.text();
   } catch (err) {
     if (timedOut) {
       throw new ArkApiError(504, "timeout", "Request timed out");
@@ -191,8 +193,6 @@ async function apiFetch<T>(path: string, init: RequestInit = {}): Promise<T> {
     clearTimeout(timer);
     if (externalSignal) externalSignal.removeEventListener("abort", onExternalAbort);
   }
-
-  const text = await res.text();
   let parsed: unknown = null;
   if (text) {
     try {
