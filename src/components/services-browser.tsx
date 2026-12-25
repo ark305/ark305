@@ -325,7 +325,7 @@ export function ServicesBrowser({ locale }: { locale: Locale }) {
                   <span>{calError}</span>
                   <button
                     type="button"
-                    onClick={() => void openAvailability(selected)}
+                    onClick={() => void (activeCal && calendars.length > 0 ? selectCalendar(activeCal) : openAvailability(selected))}
                     className="shrink-0 rounded-full border border-[#E07A8F]/50 px-3 py-1 font-bold text-white"
                   >
                     {t.api.retry}
