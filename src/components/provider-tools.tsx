@@ -170,7 +170,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
     setEditingId(svc.id);
     setSvcName(svc.name);
     setSvcDesc(svc.description);
-    setSvcPrice(String(Math.round(svc.priceCents / 100)));
+    setSvcPrice((svc.priceCents / 100).toFixed(svc.priceCents % 100 === 0 ? 0 : 2));
     setSvcDuration(String(svc.durationMinutes));
     setSvcCategory(svc.category);
     setFormOpen(true);
@@ -408,7 +408,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
               <div className="grid grid-cols-2 gap-2">
                 <label className="flex flex-col gap-1 text-[11px] text-mute">
                   {p.catalog.priceUsd}
-                  <input type="number" min={0} step="1" value={svcPrice} onChange={(e) => setSvcPrice(e.target.value)} required className={INPUT} />
+                  <input type="number" min={0} step="0.01" value={svcPrice} onChange={(e) => setSvcPrice(e.target.value)} required className={INPUT} />
                 </label>
                 <label className="flex flex-col gap-1 text-[11px] text-mute">
                   {p.catalog.durationMin}
