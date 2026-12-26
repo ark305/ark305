@@ -12,12 +12,20 @@ import type { ServiceOsProposal, WorkflowKind } from "./types";
 export function detectWorkflow(prompt: string, explicit?: WorkflowKind): WorkflowKind {
   if (explicit) return explicit;
   const norm = prompt.toLowerCase();
-  if (/contenido|content|reel|post|social|instagram|linkedin|campaña editorial|creator|creador/.test(norm)) {
-    return "content_strategy";
-  }
-  if (/paquete|bundle|clientes|leads|website|web|crm|ghl|comercial|empresa|business|ventas|agency|agencia/.test(norm)) {
-    return "commercial_bundle";
-  }
+  const isPersonalDay =
+    /\b(mi d[ií]a|my day|organiza.*d[ií]a|organize.*day|itinerar|transporte|transport|chef privado|private chef|cena|dinner|yate|yacht)\b/.test(
+      norm,
+    );
+  const isContentStrategy =
+    /\b(estrategia de contenido|content strategy|reels?|linkedin|carrusel|carousel|publicaci[oó]n|publicaciones|social media|redes sociales|instagram|shorts|campa[ñn]a editorial)\b/.test(
+      norm,
+    );
+  const isCommercialBundle =
+    /\b(paquete|bundle|clientes|leads|website|crm|ghl|comercial|empresa|business|ventas|agency|agencia)\b/.test(norm);
+
+  if (isPersonalDay && !isContentStrategy) return "personal_day";
+  if (isCommercialBundle && !isContentStrategy) return "commercial_bundle";
+  if (isContentStrategy || /\b(contenido|content|post|creator|creador)\b/.test(norm)) return "content_strategy";
   return "personal_day";
 }
 
