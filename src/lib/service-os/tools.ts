@@ -153,12 +153,11 @@ export async function runCatalogSearchTool(
 
   try {
     const allItems: ProviderService[] = [];
-    let cursor: string | undefined;
+    const pageSize = 50;
     for (let page = 0; page < 5; page += 1) {
-      const res = await searchServices({ q: params.query, limit: 50, cursor }, ctx.signal);
+      const res = await searchServices({ q: params.query, limit: pageSize, offset: page * pageSize }, ctx.signal);
       allItems.push(...res.items);
-      if (!res.nextCursor || res.items.length === 0) break;
-      cursor = res.nextCursor;
+      if (res.items.length < pageSize) break;
     }
     const filtered = params.categories?.length
       ? allItems.filter((s) => params.categories!.includes(s.category))
@@ -390,9 +389,8 @@ export function runComposeExecutionItemsTool(
   // Only compose items from real ark305-api catalog services matched to this market.
   if (source === "live") {
     const isCommercialService = (s: ProviderService) =>
-      s.category === "marketing" ||
       s.category === "content" ||
-      /\b(web|website|crm|gohighlevel|ghl|ads?|campaigns?|campañas?|audiovisual|video|reels?|seo|funnel|growth)\b/i.test(
+      /\b(web|website|crm|gohighlevel|ghl|ads?|campaigns?|campañas?|marketing|audiovisual|video|reels?|seo|funnel|growth)\b/i.test(
         `${s.name} ${s.description ?? ""}`,
       );
     const picked =

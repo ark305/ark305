@@ -39,8 +39,8 @@ export function loadOperations(scope?: string | null): ServiceOsProposal[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return (parsed as Array<ServiceOsProposal & { status: string }>).map((item) =>
-      item.status === "queued_live" ? { ...item, status: "saved_locally" } : (item as ServiceOsProposal),
+    return (parsed as ServiceOsProposal[]).map((item) =>
+      (item.status as string) === "queued_live" ? { ...item, status: "saved_locally" } : item,
     );
   } catch {
     return [];
