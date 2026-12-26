@@ -69,6 +69,17 @@ const MARKET_KEYWORDS: Record<MarketId, string[]> = {
   "los-angeles": ["los angeles", "beverly hills", "santa monica", "west hollywood", "hollywood"],
 };
 
+const MARKET_PRIMARY_CITIES: Record<MarketId, string[]> = {
+  "bay-area": ["bay area", "san jose", "palo alto", "silicon valley", "cupertino", "mountain view"],
+  "san-francisco": ["san francisco", "sf"],
+  nyc: ["new york city", "new york", "nyc", "manhattan", "brooklyn"],
+  boston: ["boston", "cambridge"],
+  "washington-dc": ["washington dc", "washington d.c.", "washington", "d.c."],
+  chicago: ["chicago"],
+  austin: ["austin"],
+  "los-angeles": ["los angeles", "beverly hills", "santa monica", "west hollywood", "hollywood"],
+};
+
 const MARKET_UPPER_CODES: Partial<Record<MarketId, string[]>> = {
   "washington-dc": ["DC"],
   "los-angeles": ["LA"],
@@ -93,9 +104,13 @@ export function serviceMatchesMarket(
 }
 
 export function detectMarketFromPrompt(prompt: string, fallback: MarketId): MarketId {
+  // Pass 1: explicit city/metro names always take precedence over neighborhoods or incidental words.
   for (const m of ARK_MARKETS) {
-    const keys = MARKET_KEYWORDS[m.id] ?? [m.label.toLowerCase()];
-    if (keys.some((k) => matchesWord(prompt, k))) return m.id;
+    const cities = MARKET_PRIMARY_CITIES[m.id] ?? [m.label.toLowerCase()];
+    if (cities.some((c) => matchesWord(prompt, c))) return m.id;
+  }
+  // Pass 2: case-sensitive uppercase metro codes (DC, LA).
+  for (const m of ARK_MARKETS) {
     const codes = MARKET_UPPER_CODES[m.id];
     if (codes?.some((code) => matchesWord(prompt, code, true))) return m.id;
   }
