@@ -30,9 +30,8 @@ export function loadOperations(scope?: string | null): ServiceOsProposal[] {
 
 function trimOperations(ops: ServiceOsProposal[]): ServiceOsProposal[] {
   const pending = ops.filter((item) => item.status === "awaiting_approval");
-  const rest = ops.filter((item) => item.status !== "awaiting_approval");
-  const remainingSlots = Math.max(0, MAX_OPS - pending.length);
-  const keptIds = new Set([...pending, ...rest.slice(0, remainingSlots)].map((item) => item.id));
+  const decided = ops.filter((item) => item.status !== "awaiting_approval").slice(0, MAX_OPS);
+  const keptIds = new Set([...pending, ...decided].map((item) => item.id));
   return ops.filter((item) => keptIds.has(item.id));
 }
 
