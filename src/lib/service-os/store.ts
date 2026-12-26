@@ -11,6 +11,7 @@ import type {
 const OPS_KEY_PREFIX = "ark305.service_os.operations.v2";
 // Bumped to v3 so legacy v2 users who had memory enabled by default are reset to OFF until explicit opt-in.
 const PREFS_KEY_PREFIX = "ark305.service_os.prefs.v3";
+const LEGACY_PREFS_KEY_PREFIX = "ark305.service_os.prefs.v2";
 const WORKSPACE_KEY_PREFIX = "ark305.service_os.workspace.v1";
 const MAX_OPS = 25;
 
@@ -113,7 +114,21 @@ export function loadMemoryPrefs(scope?: string | null): UserMemoryPrefs {
   if (typeof window === "undefined") return DEFAULT_PREFS;
   try {
     const raw = window.localStorage.getItem(scopeKey(PREFS_KEY_PREFIX, scope));
-    if (!raw) return DEFAULT_PREFS;
+    if (!raw) {
+      // Preserve saved city/margin from legacy v2 prefs while forcing memory OFF until explicit opt-in.
+      const legacyRaw = window.localStorage.getItem(scopeKey(LEGACY_PREFS_KEY_PREFIX, scope));
+      if (!legacyRaw) return DEFAULT_PREFS;
+      const legacy = JSON.parse(legacyRaw) as Partial<UserMemoryPrefs>;
+      return {
+        enabled: false,
+        marketId: legacy.marketId ?? DEFAULT_PREFS.marketId,
+        defaultMarginPct:
+          typeof legacy.defaultMarginPct === "number" && legacy.defaultMarginPct >= 0 && legacy.defaultMarginPct <= 60
+            ? legacy.defaultMarginPct
+            : DEFAULT_PREFS.defaultMarginPct,
+        recentIntents: [],
+      };
+    }
     const parsed = JSON.parse(raw) as Partial<UserMemoryPrefs>;
     return {
       enabled: typeof parsed.enabled === "boolean" ? parsed.enabled : DEFAULT_PREFS.enabled,
