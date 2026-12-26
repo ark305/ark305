@@ -2,12 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ARK_MARKETS, formatCents, type MarketId } from "@/lib/ark-api";
+import { ARK_MARKETS, arkApiReady, formatCents, type MarketId } from "@/lib/ark-api";
 import type { Locale } from "@/lib/locale";
 import {
   approveProposal,
   calculateProposalTotals,
   cancelProposal,
+  hasApprovableWork,
   runOrchestration,
 } from "@/lib/service-os/orchestrator";
 import {
@@ -376,7 +377,7 @@ export function ServiceOsHub({
   };
 
   const handleApprove = () => {
-    if (!proposal || proposal.status !== "awaiting_approval") return;
+    if (!proposal || proposal.status !== "awaiting_approval" || !hasApprovableWork(proposal)) return;
     mutateProposal((cur) => approveProposal(cur));
     show(c.toastApproved);
   };
@@ -400,6 +401,11 @@ export function ServiceOsHub({
               <IconSparkle size={18} stroke="#08090B" weight={2.1} />
             </span>
             <span className="text-[11px] font-bold tracking-[0.14em] text-gold-soft uppercase">{c.eyebrow}</span>
+            {!arkApiReady && (
+              <span className="rounded-full border border-white/15 bg-white/[0.04] px-2 py-0.5 text-[10px] font-semibold text-mute">
+                {c.demoBadge}
+              </span>
+            )}
           </div>
           <Link
             href="/actividad"
@@ -538,7 +544,7 @@ export function ServiceOsHub({
           </div>
 
           {/* 6-Stage Pipeline Bar */}
-          <div className="grid grid-cols-6 gap-1">
+          <div className="grid grid-cols-3 gap-x-2 gap-y-2">
             {PIPELINE_STAGES.map((st, idx) => {
               const reached = idx <= activeStageIndex;
               const current = idx === activeStageIndex;
@@ -555,7 +561,7 @@ export function ServiceOsHub({
                             : "bg-white/10"
                     }`}
                   />
-                  <span className={`truncate text-[9px] font-bold ${current ? "text-gold-soft" : reached ? "text-cream" : "text-mute"}`}>
+                  <span className={`text-[10px] font-bold ${current ? "text-gold-soft" : reached ? "text-cream" : "text-mute"}`}>
                     {c.stages[st]}
                   </span>
                 </div>
@@ -770,7 +776,7 @@ export function ServiceOsHub({
                 <button
                   type="button"
                   onClick={handleApprove}
-                  disabled={proposal.items.length > 0 && totals.includedCount === 0 && proposal.contentDrafts.length === 0}
+                  disabled={!hasApprovableWork(proposal)}
                   className="gold-grad h-10 grow rounded-full text-xs font-extrabold text-ink disabled:opacity-50"
                 >
                   {c.approveBtn}

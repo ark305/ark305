@@ -194,6 +194,14 @@ export async function runOrchestration(input: {
       },
       {
         at: now,
+        stage: "plan",
+        actor: "ark_ai",
+        message: es
+          ? `Plan de ${buildPlanSteps(workflow, input.locale, market.label).length} pasos generado para ${market.label}`
+          : `${buildPlanSteps(workflow, input.locale, market.label).length}-step plan generated for ${market.label}`,
+      },
+      {
+        at: now,
         stage: "tools",
         actor: "tool",
         message: es
@@ -212,6 +220,12 @@ export async function runOrchestration(input: {
   };
 }
 
+export function hasApprovableWork(proposal: Pick<ServiceOsProposal, "items" | "contentDrafts">): boolean {
+  const hasIncludedService = proposal.items.some((i) => i.included);
+  const hasActiveDraft = proposal.contentDrafts.some((d) => d.status !== "rejected");
+  return hasIncludedService || hasActiveDraft;
+}
+
 export function calculateProposalTotals(proposal: Pick<ServiceOsProposal, "items" | "marginPct" | "workflow">) {
   const included = proposal.items.filter((i) => i.included);
   const baseCostCents = included.reduce((sum, i) => sum + i.costCents, 0);
@@ -222,12 +236,21 @@ export function calculateProposalTotals(proposal: Pick<ServiceOsProposal, "items
 }
 
 export function approveProposal(op: ServiceOsProposal): ServiceOsProposal {
+  if (!hasApprovableWork(op)) return op;
   const now = new Date().toISOString();
   const es = op.locale === "es";
   // NEVER simulate a completed paid transaction:
   // In demo/sandbox mode -> clearly labeled sandbox_approved (preview request, no real charge/booking).
   // In live mode -> queued_live pending real provider confirmation.
   const nextStatus = op.mode === "live" ? "queued_live" : "sandbox_approved";
+  const execMessage =
+    op.mode === "live"
+      ? es
+        ? "Solicitud encolada para coordinación con proveedores (sin cobro automático)"
+        : "Request queued for provider coordination (no automatic charge)"
+      : es
+        ? "Ejecución simulada en sandbox demo (sin envío externo ni cobro)"
+        : "Demo sandbox execution recorded (no external dispatch or charge)";
   const note =
     op.mode === "live"
       ? es
@@ -250,6 +273,12 @@ export function approveProposal(op: ServiceOsProposal): ServiceOsProposal {
         stage: "approval",
         actor: "user",
         message: es ? "Aprobación explícita confirmada" : "Explicit approval confirmed",
+      },
+      {
+        at: now,
+        stage: "execution",
+        actor: "ark_ai",
+        message: execMessage,
       },
       {
         at: now,

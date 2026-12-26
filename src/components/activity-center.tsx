@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatCents } from "@/lib/ark-api";
 import type { Locale } from "@/lib/locale";
-import { approveProposal, calculateProposalTotals, cancelProposal } from "@/lib/service-os/orchestrator";
+import { approveProposal, calculateProposalTotals, cancelProposal, hasApprovableWork } from "@/lib/service-os/orchestrator";
 import { computeMetrics, loadOperations, upsertOperation } from "@/lib/service-os/store";
 import type { OperationStatus, ServiceOsProposal } from "@/lib/service-os/types";
 import { useToast } from "./toast";
@@ -110,6 +110,7 @@ export function ActivityCenter({ locale, viewerScope }: { locale: Locale; viewer
   });
 
   const handleApprove = (op: ServiceOsProposal) => {
+    if (!hasApprovableWork(op)) return;
     setOps(upsertOperation(approveProposal(op), viewerScope));
     show(c.approvedToast);
   };
@@ -233,8 +234,9 @@ export function ActivityCenter({ locale, viewerScope }: { locale: Locale; viewer
                   <div className="flex gap-2 pt-1">
                     <button
                       type="button"
+                      disabled={!hasApprovableWork(op)}
                       onClick={() => handleApprove(op)}
-                      className="gold-grad h-9 grow rounded-full text-xs font-extrabold text-ink"
+                      className="gold-grad h-9 grow rounded-full text-xs font-extrabold text-ink disabled:opacity-50"
                     >
                       {c.approve}
                     </button>
