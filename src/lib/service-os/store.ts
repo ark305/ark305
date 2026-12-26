@@ -13,6 +13,7 @@ const OPS_KEY_PREFIX = "ark305.service_os.operations.v2";
 const PREFS_KEY_PREFIX = "ark305.service_os.prefs.v3";
 const LEGACY_PREFS_KEY_PREFIX = "ark305.service_os.prefs.v2";
 const WORKSPACE_KEY_PREFIX = "ark305.service_os.workspace.v1";
+const CHAT_DRAFT_KEY_PREFIX = "ark305.service_os.chat_draft.v1";
 const MAX_OPS = 25;
 
 function scopeKey(prefix: string, scope?: string | null): string {
@@ -186,6 +187,29 @@ export function saveWorkspaceConfig(config: WorkspaceConfig, scope?: string | nu
       enabledModules: filterModulesForRole(config.role, config.enabledModules),
     };
     window.localStorage.setItem(scopeKey(WORKSPACE_KEY_PREFIX, scope), JSON.stringify(enforced));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+export function loadChatDraft(scope?: string | null): string {
+  if (typeof window === "undefined") return "";
+  try {
+    return window.localStorage.getItem(scopeKey(CHAT_DRAFT_KEY_PREFIX, scope)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function saveChatDraft(text: string, scope?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    const key = scopeKey(CHAT_DRAFT_KEY_PREFIX, scope);
+    if (!text) {
+      window.localStorage.removeItem(key);
+    } else {
+      window.localStorage.setItem(key, text.slice(0, 500));
+    }
   } catch {
     // Ignore storage quota errors.
   }

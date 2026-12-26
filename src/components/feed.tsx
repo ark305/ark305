@@ -128,9 +128,9 @@ export function Feed({
         ))}
       </div>
 
-      {/* ARK IA: arma tu día (Lifestyle) o tu equipo (Business) */}
+      {/* ARK IA: un toque para volver a la conversación sin perder contexto */}
       <Link
-        href={business ? "/equipo" : "/mi-dia"}
+        href="/?view=chat"
         className="mx-4 flex flex-col gap-3 rounded-[26px] border p-4"
         style={
           business
@@ -222,10 +222,50 @@ function PostCard({ post, locale, explore, saved, expName, score }: { post: Post
   const { show } = useToast();
   const [liked, setLiked] = useState(false);
   const [menu, setMenu] = useState(false);
+  const [arkSheet, setArkSheet] = useState(false);
   const ref = useRef<HTMLElement>(null);
   const author = getProfile(post.author)!;
   const service = post.service ? getItem(post.service) : undefined;
   const tag = post.exp === "business" ? "#D8B170" : "#7FC2B7";
+  const es = locale === "es";
+  const serviceTitle = service ? service.name[locale] : author.role[locale];
+  const arkActions = es
+    ? [
+        {
+          label: "Analizar publicación",
+          prompt: `Analiza la publicación de ${author.name} (@${author.handle}) sobre "${serviceTitle}" en ${author.area}`,
+        },
+        {
+          label: "Preparar contenido similar",
+          prompt: `Prepara una estrategia de contenido con Reels, LinkedIn y carrusel inspirada en ${author.name} (@${author.handle}): ${serviceTitle}`,
+        },
+        {
+          label: "Encontrar proveedor / talento",
+          prompt: `Organiza mi día personal con un proveedor como ${author.name} (${serviceTitle}) en ${author.area}`,
+        },
+        {
+          label: "Crear bundle con estos servicios",
+          prompt: `Construye un paquete comercial con servicios como ${serviceTitle} (${author.name}) más website, CRM GoHighLevel y campañas`,
+        },
+      ]
+    : [
+        {
+          label: "Analyze post",
+          prompt: `Analyze the post by ${author.name} (@${author.handle}) featuring "${serviceTitle}" in ${author.area}`,
+        },
+        {
+          label: "Prepare similar content",
+          prompt: `Prepare a content strategy with editable Reels, LinkedIn, and carousel drafts inspired by ${author.name} (@${author.handle}): ${serviceTitle}`,
+        },
+        {
+          label: "Find provider / talent",
+          prompt: `Organize my personal day with a provider like ${author.name} (${serviceTitle}) in ${author.area}`,
+        },
+        {
+          label: "Build bundle from this",
+          prompt: `Build a commercial growth bundle combining services like ${serviceTitle} (${author.name}) with website, GoHighLevel CRM, and paid campaigns`,
+        },
+      ];
 
   // Si te quedas mirando el post un rato, cuenta como interés (una vez por post).
   useEffect(() => {
@@ -345,6 +385,14 @@ function PostCard({ post, locale, explore, saved, expName, score }: { post: Post
         </button>
         <button
           type="button"
+          onClick={() => setArkSheet(true)}
+          className="flex h-8 items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.06] px-3 text-xs font-semibold text-white transition-colors hover:border-white/35 hover:bg-white/12"
+        >
+          <IconSparkle size={13} stroke="#FFFFFF" weight={2} />
+          {es ? "Preguntar a ARK" : "Ask ARK"}
+        </button>
+        <button
+          type="button"
           aria-label={saved ? t.feed.saved : t.feed.save}
           aria-pressed={saved}
           onClick={() => {
@@ -362,6 +410,39 @@ function PostCard({ post, locale, explore, saved, expName, score }: { post: Post
           <span className="font-bold text-white">{author.name}</span> <Caption text={post.text[locale]} />
         </p>
       </div>
+
+      {arkSheet && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60" onClick={() => setArkSheet(false)}>
+          <div
+            role="dialog"
+            aria-label={es ? "Preguntar a ARK" : "Ask ARK"}
+            className="flex w-full max-w-[430px] flex-col gap-2.5 rounded-t-[28px] border-t border-line bg-card px-5 pt-5"
+            style={{ paddingBottom: "calc(28px + env(safe-area-inset-bottom))" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex flex-col gap-0.5 pb-1">
+              <p className="text-xs font-semibold tracking-wider text-mute uppercase">ARK AI</p>
+              <p className="text-sm font-semibold text-white">
+                {author.name} · {serviceTitle}
+              </p>
+            </div>
+            {arkActions.map((act) => (
+              <Link
+                key={act.label}
+                href={`/?view=chat&q=${encodeURIComponent(act.prompt)}`}
+                onClick={() => setArkSheet(false)}
+                className="flex h-12 items-center justify-between rounded-[16px] border border-white/10 bg-white/[0.04] px-4 text-sm font-semibold text-white transition-colors hover:border-white/25"
+              >
+                <span>{act.label}</span>
+                <IconArrow size={16} stroke="#FFFFFF" weight={2} />
+              </Link>
+            ))}
+            <button type="button" onClick={() => setArkSheet(false)} className="mt-1 h-10 text-sm font-semibold text-mute">
+              {t.common.close}
+            </button>
+          </div>
+        </div>
+      )}
 
       {menu && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60" onClick={() => setMenu(false)}>

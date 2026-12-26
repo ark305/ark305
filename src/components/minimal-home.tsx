@@ -16,8 +16,10 @@ import {
 import {
   DEFAULT_PREFS,
   findOperation,
+  loadChatDraft,
   loadMemoryPrefs,
   loadOperations,
+  saveChatDraft,
   upsertOperation,
 } from "@/lib/service-os/store";
 import type { ContentDraft, ServiceOsProposal, WorkflowKind } from "@/lib/service-os/types";
@@ -63,6 +65,12 @@ const COPY: Record<
     portalsLink: string;
     hookLabel: string;
     captionLabel: string;
+    attachAria: string;
+    voiceAria: string;
+    voiceListening: string;
+    voiceUnsupported: string;
+    attachmentLocalNote: string;
+    quickOptions: { label: string; prompt: string; workflow?: WorkflowKind }[];
     approvePiece: string;
     rejectPiece: string;
     approvedPiece: string;
@@ -119,6 +127,16 @@ const COPY: Record<
     portalsLink: "Portals & vertical packs",
     hookLabel: "Hook",
     captionLabel: "Caption",
+    attachAria: "Attach photo or file",
+    voiceAria: "Voice input",
+    voiceListening: "Listening…",
+    voiceUnsupported: "Voice input is not available in this browser.",
+    attachmentLocalNote: "Attached locally as context",
+    quickOptions: [
+      { label: "Try in Austin", prompt: "Organize my personal day in Austin with transport, content shoot, and private chef", workflow: "personal_day" },
+      { label: "Growth bundle", prompt: "Build a commercial growth bundle with website, GoHighLevel CRM, audiovisual, and paid campaigns", workflow: "commercial_bundle" },
+      { label: "Content drafts", prompt: "Prepare a content strategy with editable Reels, LinkedIn, and carousel drafts", workflow: "content_strategy" },
+    ],
     approvePiece: "Approve",
     rejectPiece: "Reject",
     approvedPiece: "Approved",
@@ -181,6 +199,16 @@ const COPY: Record<
     portalsLink: "Portales y paquetes verticales",
     hookLabel: "Gancho",
     captionLabel: "Texto",
+    attachAria: "Adjuntar foto o archivo",
+    voiceAria: "Entrada por voz",
+    voiceListening: "Escuchando…",
+    voiceUnsupported: "La entrada por voz no está disponible en este navegador.",
+    attachmentLocalNote: "Adjunto localmente como contexto",
+    quickOptions: [
+      { label: "Probar en Austin", prompt: "Organiza mi día personal en Austin con transporte, sesión de contenido y chef privado", workflow: "personal_day" },
+      { label: "Paquete comercial", prompt: "Construye un paquete comercial con website, CRM GoHighLevel, producción audiovisual y campañas", workflow: "commercial_bundle" },
+      { label: "Borradores de contenido", prompt: "Prepara una estrategia de contenido con Reels, LinkedIn y carrusel editables", workflow: "content_strategy" },
+    ],
     approvePiece: "Aprobar",
     rejectPiece: "Rechazar",
     approvedPiece: "Aprobada",
@@ -194,6 +222,23 @@ const COPY: Record<
       cancelled: "Cancelado",
     },
   },
+};
+
+type AttachedFile = {
+  name: string;
+  sizeLabel: string;
+  previewUrl: string | null;
+};
+
+type BrowserSpeechRecognition = {
+  lang: string;
+  interimResults: boolean;
+  maxAlternatives: number;
+  onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
 };
 
 export function MinimalHome({
@@ -213,13 +258,26 @@ export function MinimalHome({
   const [running, setRunning] = useState(false);
   const [proposal, setProposal] = useState<ServiceOsProposal | null>(null);
   const [hasLiveSession, setHasLiveSession] = useState(false);
+  const [streamedReply, setStreamedReply] = useState("");
+  const [listening, setListening] = useState(false);
+  const [attachment, setAttachment] = useState<AttachedFile | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const streamTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
+  const previewUrlRef = useRef<string | null>(null);
 
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
       const targetPrompt = initialPrompt.trim();
+      if (targetPrompt) {
+        saveChatDraft(targetPrompt, viewerScope);
+      } else {
+        const savedDraft = loadChatDraft(viewerScope);
+        if (savedDraft) setPrompt((prev) => prev || savedDraft);
+      }
       const pending = loadOperations(viewerScope).find(
         (o) => o.status === "awaiting_approval" && (!targetPrompt || o.prompt.trim() === targetPrompt),
       );
@@ -246,8 +304,94 @@ export function MinimalHome({
     return () => {
       active = false;
       window.removeEventListener("storage", syncFromStorage);
+      if (streamTimerRef.current) clearInterval(streamTimerRef.current);
+      recognitionRef.current?.stop();
+      if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     };
   }, [viewerScope, initialPrompt]);
+
+  const startStreamReply = (fullText: string) => {
+    if (streamTimerRef.current) clearInterval(streamTimerRef.current);
+    const words = fullText.split(" ");
+    let idx = 0;
+    setStreamedReply("");
+    streamTimerRef.current = setInterval(() => {
+      idx += 2;
+      if (idx >= words.length) {
+        setStreamedReply(fullText);
+        if (streamTimerRef.current) clearInterval(streamTimerRef.current);
+        streamTimerRef.current = null;
+      } else {
+        setStreamedReply(words.slice(0, idx).join(" "));
+      }
+    }, 28);
+  };
+
+  const handleFileChange = (file: File | undefined) => {
+    if (!file) return;
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    const previewUrl = file.type.startsWith("image/") ? URL.createObjectURL(file) : null;
+    previewUrlRef.current = previewUrl;
+    const kb = Math.max(1, Math.round(file.size / 1024));
+    setAttachment({
+      name: file.name,
+      sizeLabel: kb >= 1024 ? `${(kb / 1024).toFixed(1)} MB` : `${kb} KB`,
+      previewUrl,
+    });
+  };
+
+  const clearAttachment = () => {
+    if (previewUrlRef.current) {
+      URL.revokeObjectURL(previewUrlRef.current);
+      previewUrlRef.current = null;
+    }
+    setAttachment(null);
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const toggleVoice = () => {
+    if (listening) {
+      recognitionRef.current?.stop();
+      setListening(false);
+      return;
+    }
+    const w = window as unknown as {
+      SpeechRecognition?: new () => BrowserSpeechRecognition;
+      webkitSpeechRecognition?: new () => BrowserSpeechRecognition;
+    };
+    const Ctor = w.SpeechRecognition ?? w.webkitSpeechRecognition;
+    if (!Ctor) {
+      show(c.voiceUnsupported);
+      return;
+    }
+    const rec = new Ctor();
+    rec.lang = locale === "es" ? "es-US" : "en-US";
+    rec.interimResults = false;
+    rec.maxAlternatives = 1;
+    rec.onresult = (event) => {
+      const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
+      if (transcript) {
+        setPrompt(transcript);
+        saveChatDraft(transcript, viewerScope);
+      }
+    };
+    rec.onerror = () => {
+      setListening(false);
+      show(c.voiceUnsupported);
+    };
+    rec.onend = () => setListening(false);
+    recognitionRef.current = rec;
+    setListening(true);
+    try {
+      rec.start();
+    } catch {
+      setListening(false);
+      show(c.voiceUnsupported);
+    }
+  };
 
   const switchLocale = (next: Locale) => {
     if (next === locale) return;
@@ -261,12 +405,14 @@ export function MinimalHome({
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
+    const contextPrompt = attachment ? `${trimmed} [${attachment.name}]` : trimmed;
     setRunning(true);
     setPrompt(trimmed);
+    saveChatDraft(trimmed, viewerScope);
     try {
       const prefs = loadMemoryPrefs(viewerScope) ?? DEFAULT_PREFS;
       const result = await runOrchestration({
-        prompt: trimmed,
+        prompt: contextPrompt,
         workflow: explicitWorkflow,
         marketId: prefs.marketId,
         locale,
@@ -276,6 +422,11 @@ export function MinimalHome({
       if (controller.signal.aborted) return;
       upsertOperation(result, viewerScope);
       setProposal(result);
+      const replySummary =
+        locale === "es"
+          ? `Listo — armé un plan en ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} servicios` : `${result.contentDrafts.length} piezas`}). Revísalo, edita lo que quieras y aprueba solo cuando estés listo.`
+          : `Ready — I built a plan in ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} services` : `${result.contentDrafts.length} drafts`}). Review, edit anything, and approve only when ready.`;
+      startStreamReply(replySummary);
     } finally {
       if (!controller.signal.aborted) setRunning(false);
     }
@@ -361,15 +512,50 @@ export function MinimalHome({
           }}
           className="flex flex-col gap-3"
         >
-          <div className="flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.04] py-1.5 pr-1.5 pl-5 transition-colors focus-within:border-white/35">
+          <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] py-1.5 pr-1.5 pl-2.5 transition-colors focus-within:border-white/35">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,.pdf,.doc,.docx,.txt"
+              className="hidden"
+              onChange={(e) => handleFileChange(e.target.files?.[0])}
+            />
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              aria-label={c.attachAria}
+              className="flex size-9 shrink-0 items-center justify-center rounded-full text-mute transition-colors hover:bg-white/[0.08] hover:text-white"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l8.57-8.57A4 4 0 1 1 18 8.84l-8.59 8.57a2 2 0 0 1-2.83-2.83l8.49-8.48" />
+              </svg>
+            </button>
             <input
               type="text"
               value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder={c.inputPlaceholder}
+              onChange={(e) => {
+                setPrompt(e.target.value);
+                saveChatDraft(e.target.value, viewerScope);
+              }}
+              placeholder={listening ? c.voiceListening : c.inputPlaceholder}
               aria-label={c.inputPlaceholder}
               className="h-10 min-w-0 grow bg-transparent text-[15px] text-white placeholder:text-mute outline-none"
             />
+            <button
+              type="button"
+              onClick={toggleVoice}
+              aria-label={c.voiceAria}
+              aria-pressed={listening}
+              className={`flex size-9 shrink-0 items-center justify-center rounded-full transition-colors ${
+                listening ? "bg-white text-black" : "text-mute hover:bg-white/[0.08] hover:text-white"
+              }`}
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="9" y="2" width="6" height="11" rx="3" />
+                <path d="M5 10a7 7 0 0 0 14 0" />
+                <line x1="12" y1="19" x2="12" y2="22" />
+              </svg>
+            </button>
             <button
               type="submit"
               disabled={running || !prompt.trim()}
@@ -380,6 +566,31 @@ export function MinimalHome({
             </button>
           </div>
 
+          {attachment && (
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.03] px-3 py-2 text-xs">
+              <div className="flex min-w-0 items-center gap-2">
+                {attachment.previewUrl && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={attachment.previewUrl} alt="" className="size-8 shrink-0 rounded-lg object-cover" />
+                )}
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate font-medium text-white">{attachment.name}</span>
+                  <span className="text-[10px] text-mute">
+                    {attachment.sizeLabel} · {c.attachmentLocalNote}
+                  </span>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={clearAttachment}
+                aria-label={c.clearBtn}
+                className="shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold text-mute hover:text-white"
+              >
+                ×
+              </button>
+            </div>
+          )}
+
           <button
             type="button"
             onClick={handleWhatsApp}
@@ -389,6 +600,28 @@ export function MinimalHome({
           </button>
         </form>
       </section>
+
+      {/* Streamed ARK AI reply + tappable quick options */}
+      {streamedReply && (
+        <div className="flex flex-col gap-2.5">
+          <div className="rounded-[20px] border border-white/10 bg-white/[0.03] px-4 py-3 text-[13px] leading-relaxed text-cream">
+            {streamedReply}
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {c.quickOptions.map((opt) => (
+              <button
+                key={opt.label}
+                type="button"
+                disabled={running}
+                onClick={() => void runIntent(opt.prompt, opt.workflow)}
+                className="rounded-full border border-white/12 bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-cream transition-colors hover:border-white/30 hover:text-white disabled:opacity-50"
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* Active Proposal (only rendered after an intent or package tap) */}
       {proposal && totals && (
@@ -599,11 +832,16 @@ export function MinimalHome({
 
       {/* Below: Only 3 packages with clear prices */}
       <section className="flex flex-col gap-3.5 pb-4">
-        <div className="flex items-center justify-between">
+        <div className="flex items-center justify-between gap-2">
           <p className="text-[11px] font-semibold tracking-[0.12em] text-mute uppercase">{c.packagesLabel}</p>
-          <Link href="/portales" className="text-[11px] font-semibold text-mute transition-colors hover:text-white">
-            {c.portalsLink} →
-          </Link>
+          <div className="flex items-center gap-3">
+            <Link href="/actividad" className="text-[11px] font-semibold text-mute transition-colors hover:text-white">
+              Activity
+            </Link>
+            <Link href="/portales" className="text-[11px] font-semibold text-mute transition-colors hover:text-white">
+              {c.portalsLink} →
+            </Link>
+          </div>
         </div>
         <div className="flex flex-col gap-3">
           {c.packages.map((pkg) => (
