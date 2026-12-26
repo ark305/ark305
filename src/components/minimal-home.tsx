@@ -59,6 +59,10 @@ const COPY: Record<
     toastApprovedDemo: string;
     toastApprovedLive: string;
     toastCancelled: string;
+    liveQuoteLabel: string;
+    portalsLink: string;
+    hookLabel: string;
+    captionLabel: string;
     approvePiece: string;
     rejectPiece: string;
     approvedPiece: string;
@@ -109,8 +113,12 @@ const COPY: Record<
     trustDemo: "Demo mode — no real booking or payment is executed.",
     trustLive: "Live mode — requires your confirmation before dispatching to providers.",
     toastApprovedDemo: "Approved in sandbox preview (demo).",
-    toastApprovedLive: "Queued for live provider confirmation.",
+    toastApprovedLive: "Saved locally — pending real backend dispatch.",
     toastCancelled: "Cancelled. No external action taken.",
+    liveQuoteLabel: "Live quote",
+    portalsLink: "Portals & vertical packs",
+    hookLabel: "Hook",
+    captionLabel: "Caption",
     approvePiece: "Approve",
     rejectPiece: "Reject",
     approvedPiece: "Approved",
@@ -118,7 +126,7 @@ const COPY: Record<
     statusLabels: {
       awaiting_approval: "Awaiting approval",
       sandbox_approved: "Approved (demo)",
-      queued_live: "Queued (live)",
+      saved_locally: "Saved locally",
       verified: "Verified",
       blocked: "Blocked",
       cancelled: "Cancelled",
@@ -167,8 +175,12 @@ const COPY: Record<
     trustDemo: "Modo demo — no se ejecuta ninguna reserva ni cobro real.",
     trustLive: "Modo en vivo — requiere tu confirmación antes de enviar a proveedores.",
     toastApprovedDemo: "Aprobado en sandbox (demo).",
-    toastApprovedLive: "En cola para confirmación real de proveedores.",
+    toastApprovedLive: "Guardado localmente — pendiente de envío real al backend.",
     toastCancelled: "Cancelado. Sin acción externa.",
+    liveQuoteLabel: "Cotización en vivo",
+    portalsLink: "Portales y paquetes verticales",
+    hookLabel: "Gancho",
+    captionLabel: "Texto",
     approvePiece: "Aprobar",
     rejectPiece: "Rechazar",
     approvedPiece: "Aprobada",
@@ -176,7 +188,7 @@ const COPY: Record<
     statusLabels: {
       awaiting_approval: "Pendiente de aprobación",
       sandbox_approved: "Aprobado (demo)",
-      queued_live: "En cola (en vivo)",
+      saved_locally: "Guardado localmente",
       verified: "Verificado",
       blocked: "Bloqueado",
       cancelled: "Cancelado",
@@ -367,8 +379,8 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
           {proposal.items.length > 0 && (
             <div className="flex flex-col divide-y divide-white/8">
               {proposal.items.map((item) => (
-                <label key={item.id} className="flex cursor-pointer items-center justify-between gap-3 py-2.5">
-                  <div className="flex items-center gap-2.5">
+                <label key={item.id} className="flex cursor-pointer items-start justify-between gap-3 py-2.5">
+                  <div className="flex items-start gap-2.5">
                     <input
                       type="checkbox"
                       checked={item.included}
@@ -379,11 +391,16 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
                           items: cur.items.map((x) => (x.id === item.id ? { ...x, included: !x.included } : x)),
                         }))
                       }
-                      className="size-4 accent-white"
+                      className="mt-0.5 size-4 accent-white"
                     />
-                    <span className={`text-[13px] ${item.included ? "text-white" : "text-mute line-through"}`}>
-                      {item.name}
-                    </span>
+                    <div className="flex flex-col gap-0.5">
+                      <span className={`text-[13px] font-medium ${item.included ? "text-white" : "text-mute line-through"}`}>
+                        {item.name}
+                      </span>
+                      <span className="text-[11px] text-mute">
+                        {item.providerName} · {item.slot}
+                      </span>
+                    </div>
                   </div>
                   <span className="shrink-0 text-[13px] font-semibold text-cream tabular-nums">
                     {formatCents(item.costCents, "USD", locale)}
@@ -422,7 +439,39 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
                     <span className="font-semibold text-cream">{draft.channel}</span>
                     <span>{draft.scheduledSlot}</span>
                   </div>
-                  <p className="text-xs text-white">{draft.hook}</p>
+                  <label className="flex flex-col gap-1 text-[10px] text-mute">
+                    {c.hookLabel}
+                    <input
+                      value={draft.hook}
+                      disabled={proposal.status !== "awaiting_approval"}
+                      onChange={(e) =>
+                        mutateProposal((cur) => ({
+                          ...cur,
+                          contentDrafts: cur.contentDrafts.map((d) =>
+                            d.id === draft.id ? { ...d, hook: e.target.value } : d,
+                          ),
+                        }))
+                      }
+                      className="rounded-[10px] border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-white outline-none focus:border-white/30"
+                    />
+                  </label>
+                  <label className="flex flex-col gap-1 text-[10px] text-mute">
+                    {c.captionLabel}
+                    <textarea
+                      rows={2}
+                      value={draft.caption}
+                      disabled={proposal.status !== "awaiting_approval"}
+                      onChange={(e) =>
+                        mutateProposal((cur) => ({
+                          ...cur,
+                          contentDrafts: cur.contentDrafts.map((d) =>
+                            d.id === draft.id ? { ...d, caption: e.target.value } : d,
+                          ),
+                        }))
+                      }
+                      className="resize-none rounded-[10px] border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-cream outline-none focus:border-white/30"
+                    />
+                  </label>
                   <div className="flex gap-2">
                     <button
                       type="button"
@@ -526,7 +575,12 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
 
       {/* Below: Only 3 packages with clear prices */}
       <section className="flex flex-col gap-3.5 pb-4">
-        <p className="text-[11px] font-semibold tracking-[0.12em] text-mute uppercase">{c.packagesLabel}</p>
+        <div className="flex items-center justify-between">
+          <p className="text-[11px] font-semibold tracking-[0.12em] text-mute uppercase">{c.packagesLabel}</p>
+          <Link href="/portales" className="text-[11px] font-semibold text-mute transition-colors hover:text-white">
+            {c.portalsLink} →
+          </Link>
+        </div>
         <div className="flex flex-col gap-3">
           {c.packages.map((pkg) => (
             <button
@@ -538,8 +592,8 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
             >
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[16px] font-semibold tracking-[-0.01em] text-white">{pkg.name}</span>
-                <span className="shrink-0 text-[16px] font-semibold text-white tabular-nums">
-                  {formatCents(pkg.priceCents, "USD", locale)}
+                <span className="shrink-0 text-[15px] font-semibold text-white tabular-nums">
+                  {arkApiReady ? c.liveQuoteLabel : formatCents(pkg.priceCents, "USD", locale)}
                 </span>
               </div>
               <p className="text-[13px] leading-relaxed text-mute">{pkg.summary}</p>

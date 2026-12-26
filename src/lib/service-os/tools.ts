@@ -92,6 +92,16 @@ export function serviceMatchesMarket(
   return codes ? codes.some((code) => matchesWord(raw, code, true)) : false;
 }
 
+export function detectMarketFromPrompt(prompt: string, fallback: MarketId): MarketId {
+  for (const m of ARK_MARKETS) {
+    const keys = MARKET_KEYWORDS[m.id] ?? [m.label.toLowerCase()];
+    if (keys.some((k) => matchesWord(prompt, k))) return m.id;
+    const codes = MARKET_UPPER_CODES[m.id];
+    if (codes?.some((code) => matchesWord(prompt, code, true))) return m.id;
+  }
+  return fallback;
+}
+
 export function selectMarketServices(
   services: ProviderService[],
   market: ArkMarket,
@@ -354,6 +364,53 @@ export function runComposeExecutionItemsTool(
   };
 
   let items: ExecutionItem[] = [];
+  // CTO Blocker fix: in live mode, NEVER invent hardcoded providers or prices.
+  // Only compose items from real ark305-api catalog services matched to this market.
+  if (source === "live") {
+    const picked =
+      workflow === "personal_day"
+        ? (["transport", "content", "dining"] as const)
+            .map((cat) => marketServices.find((s) => s.category === cat))
+            .filter((s): s is ProviderService => Boolean(s))
+        : workflow === "content_strategy"
+          ? marketServices.filter((s) => s.category === "content").slice(0, 2)
+          : marketServices.slice(0, 4);
+
+    items = picked.map((svc, idx) => ({
+      id: `live-${idx + 1}-${svc.id}`,
+      serviceId: svc.id,
+      name: svc.name,
+      providerName: es ? "Proveedor verificado" : "Verified provider",
+      category: svc.category,
+      marketLabel: ctx.market.label,
+      deliverable: svc.description ?? (es ? "Servicio activo del catálogo" : "Active catalog service"),
+      owner: es ? "Proveedor verificado" : "Verified provider",
+      slot: slotForService(svc, idx, unverifiedLiveSlot),
+      costCents: svc.priceCents,
+      included: true,
+    }));
+
+    return {
+      data: items,
+      source: "live",
+      invocation: makeInvocation(
+        "bundles.compose",
+        "bundles:quote",
+        true,
+        items.length > 0 ? "ok" : "error",
+        started,
+        "live",
+        items.length > 0
+          ? es
+            ? `${items.length} servicios reales del catálogo en ${ctx.market.label}`
+            : `${items.length} live catalog services in ${ctx.market.label}`
+          : es
+            ? `Sin servicios activos en ${ctx.market.label} (no se inventan precios ni proveedores)`
+            : `No active live services in ${ctx.market.label} (no hardcoded prices or providers invented)`,
+      ),
+    };
+  }
+
   if (workflow === "personal_day") {
     const pick = (cat: ServiceCategory) => marketServices.find((s) => s.category === cat);
     const transport = pick("transport");

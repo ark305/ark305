@@ -1,7 +1,8 @@
-import type { PrototypeMetrics, ServiceOsProposal, UserMemoryPrefs } from "./types";
+import type { PortalModuleId, PrototypeMetrics, ServiceOsProposal, UserMemoryPrefs, VerticalPackId, WorkspaceConfig } from "./types";
 
 const OPS_KEY_PREFIX = "ark305.service_os.operations.v2";
 const PREFS_KEY_PREFIX = "ark305.service_os.prefs.v2";
+const WORKSPACE_KEY_PREFIX = "ark305.service_os.workspace.v1";
 const MAX_OPS = 25;
 
 function scopeKey(prefix: string, scope?: string | null): string {
@@ -9,11 +10,26 @@ function scopeKey(prefix: string, scope?: string | null): string {
   return `${prefix}:${safe}`;
 }
 
+// Memory is OFF by default — explicit user opt-in required.
 export const DEFAULT_PREFS: UserMemoryPrefs = {
-  enabled: true,
+  enabled: false,
   marketId: "san-francisco",
   defaultMarginPct: 22,
   recentIntents: [],
+};
+
+export const VERTICAL_DEFAULT_MODULES: Record<VerticalPackId, PortalModuleId[]> = {
+  "personal-life": ["services", "activity", "social", "content"],
+  "blue-collar": ["services", "activity", "provider", "business-ops", "accounting", "crm"],
+  agriculture: ["services", "activity", "provider", "business-ops", "accounting"],
+  "real-estate": ["services", "activity", "social", "content", "crm", "accounting"],
+  restaurants: ["services", "activity", "provider", "business-ops", "content", "accounting"],
+};
+
+export const DEFAULT_WORKSPACE: WorkspaceConfig = {
+  role: "client",
+  vertical: "personal-life",
+  enabledModules: VERTICAL_DEFAULT_MODULES["personal-life"],
 };
 
 export function loadOperations(scope?: string | null): ServiceOsProposal[] {
@@ -89,10 +105,38 @@ export function saveMemoryPrefs(prefs: UserMemoryPrefs, scope?: string | null): 
   }
 }
 
+export function loadWorkspaceConfig(scope?: string | null): WorkspaceConfig {
+  if (typeof window === "undefined") return DEFAULT_WORKSPACE;
+  try {
+    const raw = window.localStorage.getItem(scopeKey(WORKSPACE_KEY_PREFIX, scope));
+    if (!raw) return DEFAULT_WORKSPACE;
+    const parsed = JSON.parse(raw) as Partial<WorkspaceConfig>;
+    return {
+      role: parsed.role === "owner" || parsed.role === "employee" || parsed.role === "client" ? parsed.role : DEFAULT_WORKSPACE.role,
+      vertical:
+        parsed.vertical && parsed.vertical in VERTICAL_DEFAULT_MODULES
+          ? parsed.vertical
+          : DEFAULT_WORKSPACE.vertical,
+      enabledModules: Array.isArray(parsed.enabledModules) ? parsed.enabledModules : DEFAULT_WORKSPACE.enabledModules,
+    };
+  } catch {
+    return DEFAULT_WORKSPACE;
+  }
+}
+
+export function saveWorkspaceConfig(config: WorkspaceConfig, scope?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(scopeKey(WORKSPACE_KEY_PREFIX, scope), JSON.stringify(config));
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
 export function computeMetrics(ops: ServiceOsProposal[]): PrototypeMetrics {
   const proposalsGenerated = ops.length;
   const proposalsApproved = ops.filter(
-    (o) => o.status === "sandbox_approved" || o.status === "queued_live" || o.status === "verified",
+    (o) => o.status === "sandbox_approved" || o.status === "saved_locally" || o.status === "verified",
   ).length;
   const proposalsCancelled = ops.filter((o) => o.status === "cancelled").length;
   const errorsCount = ops.reduce(

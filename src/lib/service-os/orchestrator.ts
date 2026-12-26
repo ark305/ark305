@@ -1,5 +1,6 @@
 import type { MarketId } from "@/lib/ark-api";
 import {
+  detectMarketFromPrompt,
   resolveMarket,
   runAvailabilityTool,
   runCatalogSearchTool,
@@ -86,7 +87,8 @@ export async function runOrchestration(input: {
   signal?: AbortSignal;
 }): Promise<ServiceOsProposal> {
   const started = performance.now();
-  const market = resolveMarket(input.marketId);
+  const resolvedMarketId = detectMarketFromPrompt(input.prompt, input.marketId);
+  const market = resolveMarket(resolvedMarketId);
   const workflow = detectWorkflow(input.prompt, input.workflow);
   const ctx = { locale: input.locale, market, signal: input.signal };
   const now = new Date().toISOString();
@@ -164,6 +166,8 @@ export async function runOrchestration(input: {
   const es = input.locale === "es";
 
   const hadErrors = toolTrace.some((t) => t.status === "error");
+  const liveUnmatched = source === "live" && itemsRes.data.length === 0 && contentDrafts.length === 0;
+  const isBlocked = (hadErrors && catalogRes.data.length === 0) || liveUnmatched;
 
   return {
     id: `op-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
@@ -173,8 +177,8 @@ export async function runOrchestration(input: {
     marketLabel: market.label,
     locale: input.locale,
     mode: source,
-    stage: hadErrors && catalogRes.data.length === 0 ? "tools" : "approval",
-    status: hadErrors && catalogRes.data.length === 0 ? "blocked" : "awaiting_approval",
+    stage: isBlocked ? "tools" : "approval",
+    status: isBlocked ? "blocked" : "awaiting_approval",
     planSteps: buildPlanSteps(workflow, input.locale, market.label),
     toolTrace,
     items: itemsRes.data,
@@ -184,7 +188,11 @@ export async function runOrchestration(input: {
     estimatedCostUsd,
     createdAt: now,
     updatedAt: now,
-    verificationNote: null,
+    verificationNote: liveUnmatched
+      ? es
+        ? `No hay proveedores activos en vivo para ${market.label}. No se inventaron precios ni proveedores.`
+        : `No active live providers matched in ${market.label}. No hardcoded providers or prices were invented.`
+      : null,
     audit: [
       {
         at: now,
@@ -239,23 +247,23 @@ export function approveProposal(op: ServiceOsProposal): ServiceOsProposal {
   if (!hasApprovableWork(op)) return op;
   const now = new Date().toISOString();
   const es = op.locale === "es";
-  // NEVER simulate a completed paid transaction:
-  // In demo/sandbox mode -> clearly labeled sandbox_approved (preview request, no real charge/booking).
-  // In live mode -> queued_live pending real provider confirmation.
-  const nextStatus = op.mode === "live" ? "queued_live" : "sandbox_approved";
+  // NEVER simulate a completed paid transaction or unbacked backend queue:
+  // In demo/sandbox mode -> sandbox_approved (preview only, no real charge/booking).
+  // In live mode (without backend dispatch endpoint yet) -> saved_locally (honest local approval record).
+  const nextStatus = op.mode === "live" ? "saved_locally" : "sandbox_approved";
   const execMessage =
     op.mode === "live"
       ? es
-        ? "Solicitud encolada para coordinación con proveedores (sin cobro automático)"
-        : "Request queued for provider coordination (no automatic charge)"
+        ? "Aprobación guardada localmente (pendiente de envío al endpoint de órdenes en ark305-api)"
+        : "Approval saved locally (pending dispatch to ark305-api order endpoint)"
       : es
         ? "Ejecución simulada en sandbox demo (sin envío externo ni cobro)"
         : "Demo sandbox execution recorded (no external dispatch or charge)";
   const note =
     op.mode === "live"
       ? es
-        ? "Solicitud en cola de ejecución. Pendiente de confirmación real de proveedores (sin cobro automático)."
-        : "Request queued for execution. Pending real provider confirmation (no automatic charge)."
+        ? "Guardado localmente. Pendiente de envío real al backend y confirmación de proveedores (sin cobro automático)."
+        : "Saved locally. Pending real backend dispatch and provider confirmation (no automatic charge)."
       : es
         ? "Vista previa aprobada en sandbox (demo): no se envió ninguna reserva ni transacción real."
         : "Approved in sandbox preview (demo): no real booking or payment transaction was executed.";

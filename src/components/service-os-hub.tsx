@@ -162,7 +162,7 @@ const COPY: Record<Locale, Copy> = {
     statusLabels: {
       awaiting_approval: "Requiere aprobación",
       sandbox_approved: "Aprobada (sandbox demo)",
-      queued_live: "En cola de ejecución",
+      saved_locally: "Guardado localmente",
       verified: "Verificada",
       blocked: "Bloqueada",
       cancelled: "Cancelada",
@@ -250,7 +250,7 @@ const COPY: Record<Locale, Copy> = {
     statusLabels: {
       awaiting_approval: "Needs approval",
       sandbox_approved: "Approved (demo sandbox)",
-      queued_live: "Queued for execution",
+      saved_locally: "Saved locally",
       verified: "Verified",
       blocked: "Blocked",
       cancelled: "Cancelled",

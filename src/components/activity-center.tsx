@@ -40,7 +40,7 @@ const COPY = {
     status: {
       awaiting_approval: "Requiere aprobación",
       sandbox_approved: "Aprobada (sandbox demo)",
-      queued_live: "En cola (live)",
+      saved_locally: "Guardado localmente",
       verified: "Verificada",
       blocked: "Bloqueada",
       cancelled: "Cancelada",
@@ -74,7 +74,7 @@ const COPY = {
     status: {
       awaiting_approval: "Needs approval",
       sandbox_approved: "Approved (demo sandbox)",
-      queued_live: "Queued (live)",
+      saved_locally: "Saved locally",
       verified: "Verified",
       blocked: "Blocked",
       cancelled: "Cancelled",
@@ -104,7 +104,7 @@ export function ActivityCenter({ locale, viewerScope }: { locale: Locale; viewer
 
   const visible = ops.filter((o) => {
     if (filter === "pending") return o.status === "awaiting_approval";
-    if (filter === "active") return o.status === "sandbox_approved" || o.status === "queued_live" || o.status === "verified";
+    if (filter === "active") return o.status === "sandbox_approved" || o.status === "saved_locally" || o.status === "verified";
     if (filter === "closed") return o.status === "cancelled" || o.status === "blocked";
     return true;
   });

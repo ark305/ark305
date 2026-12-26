@@ -63,10 +63,35 @@ export type ContentDraft = {
 export type OperationStatus =
   | "awaiting_approval"
   | "sandbox_approved"
-  | "queued_live"
+  | "saved_locally"
   | "verified"
   | "blocked"
   | "cancelled";
+
+export type WorkspaceRole = "owner" | "employee" | "client";
+
+export type VerticalPackId =
+  | "personal-life"
+  | "blue-collar"
+  | "agriculture"
+  | "real-estate"
+  | "restaurants";
+
+export type PortalModuleId =
+  | "services"
+  | "activity"
+  | "social"
+  | "accounting"
+  | "provider"
+  | "business-ops"
+  | "content"
+  | "crm";
+
+export type WorkspaceConfig = {
+  role: WorkspaceRole;
+  vertical: VerticalPackId;
+  enabledModules: PortalModuleId[];
+};
 
 export type AuditEntry = {
   at: string;
