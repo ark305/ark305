@@ -8,6 +8,8 @@ import {
   DEFAULT_PREFS,
   DEFAULT_WORKSPACE,
   VERTICAL_DEFAULT_MODULES,
+  canAccessModule,
+  filterModulesForRole,
   loadMemoryPrefs,
   loadWorkspaceConfig,
   saveMemoryPrefs,
@@ -117,8 +119,12 @@ export function PortalsHub({ locale, viewerScope }: { locale: Locale; viewerScop
   }, [viewerScope]);
 
   const updateConfig = (next: WorkspaceConfig) => {
-    setConfig(next);
-    saveWorkspaceConfig(next, viewerScope);
+    const enforced: WorkspaceConfig = {
+      ...next,
+      enabledModules: filterModulesForRole(next.role, next.enabledModules),
+    };
+    setConfig(enforced);
+    saveWorkspaceConfig(enforced, viewerScope);
   };
 
   const updatePrefs = (patch: Partial<UserMemoryPrefs>) => {
@@ -128,6 +134,7 @@ export function PortalsHub({ locale, viewerScope }: { locale: Locale; viewerScop
   };
 
   const toggleModule = (id: PortalModuleId) => {
+    if (!canAccessModule(config.role, id)) return;
     const exists = config.enabledModules.includes(id);
     const enabledModules = exists
       ? config.enabledModules.filter((m) => m !== id)
@@ -251,36 +258,55 @@ export function PortalsHub({ locale, viewerScope }: { locale: Locale; viewerScop
         </p>
         <div className="flex flex-col gap-2.5">
           {MODULES.map((mod) => {
-            const on = config.enabledModules.includes(mod.id);
+            const allowed = canAccessModule(config.role, mod.id);
+            const on = allowed && config.enabledModules.includes(mod.id);
+            const lockHint =
+              mod.id === "accounting" || mod.id === "crm"
+                ? es
+                  ? "Solo Dueño"
+                  : "Owner only"
+                : es
+                  ? "Dueño / Empleado"
+                  : "Owner / Employee";
             return (
               <div
                 key={mod.id}
-                className="flex items-center justify-between gap-3 rounded-[18px] border border-white/10 bg-white/[0.025] p-3.5"
+                className={`flex items-center justify-between gap-3 rounded-[18px] border p-3.5 ${
+                  allowed ? "border-white/10 bg-white/[0.025]" : "border-white/6 bg-white/[0.01] opacity-65"
+                }`}
               >
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <span className="text-[13px] font-semibold text-white">{mod.title[locale]}</span>
                   <span className="text-[11px] text-mute">{mod.desc[locale]}</span>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  {on && mod.href && (
-                    <Link
-                      href={mod.href}
-                      className="rounded-full border border-white/15 px-3 py-1 text-[11px] font-semibold text-cream"
-                    >
-                      {es ? "Abrir" : "Open"}
-                    </Link>
+                  {allowed ? (
+                    <>
+                      {on && mod.href && (
+                        <Link
+                          href={mod.href}
+                          className="rounded-full border border-white/15 px-3 py-1 text-[11px] font-semibold text-cream"
+                        >
+                          {es ? "Abrir" : "Open"}
+                        </Link>
+                      )}
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={on}
+                        onClick={() => toggleModule(mod.id)}
+                        className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
+                          on ? "bg-white text-ink" : "border border-white/15 text-mute"
+                        }`}
+                      >
+                        {on ? "On" : "Off"}
+                      </button>
+                    </>
+                  ) : (
+                    <span className="rounded-full border border-white/10 px-2.5 py-1 text-[10px] font-medium text-mute">
+                      {lockHint}
+                    </span>
                   )}
-                  <button
-                    type="button"
-                    role="switch"
-                    aria-checked={on}
-                    onClick={() => toggleModule(mod.id)}
-                    className={`rounded-full px-3 py-1 text-[11px] font-semibold ${
-                      on ? "bg-white text-ink" : "border border-white/15 text-mute"
-                    }`}
-                  >
-                    {on ? (es ? "On" : "On") : "Off"}
-                  </button>
                 </div>
               </div>
             );

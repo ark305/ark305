@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { arkApiReady, formatCents } from "@/lib/ark-api";
+import { arkApiReady, formatCents, getAccessToken } from "@/lib/ark-api";
 import type { Locale } from "@/lib/locale";
 import { savePref } from "@/lib/prefs";
 import {
@@ -127,7 +127,7 @@ const COPY: Record<
       awaiting_approval: "Awaiting approval",
       sandbox_approved: "Approved (demo)",
       saved_locally: "Saved locally",
-      verified: "Verified",
+      verified: "Verified (backend)",
       blocked: "Blocked",
       cancelled: "Cancelled",
     },
@@ -189,7 +189,7 @@ const COPY: Record<
       awaiting_approval: "Pendiente de aprobación",
       sandbox_approved: "Aprobado (demo)",
       saved_locally: "Guardado localmente",
-      verified: "Verificado",
+      verified: "Verificado (backend)",
       blocked: "Bloqueado",
       cancelled: "Cancelado",
     },
@@ -204,6 +204,7 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
   const [prompt, setPrompt] = useState("");
   const [running, setRunning] = useState(false);
   const [proposal, setProposal] = useState<ServiceOsProposal | null>(null);
+  const [hasLiveSession, setHasLiveSession] = useState(false);
   const abortRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -215,6 +216,12 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
         setProposal((prev) => prev ?? pending);
       }
     });
+    // Live mode requires BOTH configured API and a real authenticated session — never env alone.
+    if (arkApiReady) {
+      void getAccessToken().then((token) => {
+        if (active) setHasLiveSession(Boolean(token));
+      });
+    }
     const syncFromStorage = () => {
       if (!active) return;
       const ops = loadOperations(viewerScope);
@@ -287,8 +294,9 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
 
   const totals = proposal ? calculateProposalTotals(proposal) : null;
   // Never label Live until real API calls succeed; clearly label Demo when unconfigured or in demo mode.
+  // Live badge ONLY after an actual live API response (never from env var alone).
   const isLive = proposal?.mode === "live";
-  const showDemoPill = !arkApiReady || proposal?.mode === "demo";
+  const livePricingActive = hasLiveSession && arkApiReady;
 
   return (
     <div className="flex min-h-[calc(100dvh-124px)] flex-col justify-between gap-12 px-5 pt-7 pb-10">
@@ -296,15 +304,13 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
       <header className="flex items-center justify-between">
         <div className="flex items-center gap-2.5">
           <span className="font-display text-[17px] font-semibold tracking-[-0.02em] text-white">ARK305</span>
-          {(isLive || showDemoPill) && (
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
-                isLive ? "bg-teal/15 text-teal" : "border border-white/12 bg-white/[0.03] text-mute"
-              }`}
-            >
-              {isLive ? c.liveBadge : c.demoBadge}
-            </span>
-          )}
+          <span
+            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
+              isLive ? "bg-teal/15 text-teal" : "border border-white/12 bg-white/[0.03] text-mute"
+            }`}
+          >
+            {isLive ? c.liveBadge : c.demoBadge}
+          </span>
         </div>
 
         <div className="flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-0.5 text-[11px] font-semibold">
@@ -600,7 +606,7 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[16px] font-semibold tracking-[-0.01em] text-white">{pkg.name}</span>
                 <span className="shrink-0 text-[15px] font-semibold text-white tabular-nums">
-                  {arkApiReady ? c.liveQuoteLabel : formatCents(pkg.priceCents, "USD", locale)}
+                  {livePricingActive ? c.liveQuoteLabel : formatCents(pkg.priceCents, "USD", locale)}
                 </span>
               </div>
               <p className="text-[13px] leading-relaxed text-mute">{pkg.summary}</p>

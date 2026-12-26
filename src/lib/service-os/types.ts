@@ -110,6 +110,8 @@ export type ServiceOsProposal = {
   mode: DataSourceMode;
   stage: PipelineStage;
   status: OperationStatus;
+  /** True only when a real backend endpoint has confirmed execution/verification. */
+  backendConfirmed?: boolean;
   planSteps: string[];
   toolTrace: ToolInvocation[];
   items: ExecutionItem[];
