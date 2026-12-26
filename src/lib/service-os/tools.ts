@@ -63,11 +63,16 @@ const MARKET_KEYWORDS: Record<MarketId, string[]> = {
   "san-francisco": ["san francisco", "soma", "mission", "marina", "embarcadero", "sf"],
   nyc: ["new york", "nyc", "manhattan", "brooklyn", "soho", "midtown"],
   boston: ["boston", "back bay", "cambridge", "seaport"],
-  "washington-dc": ["washington", "dc", "georgetown", "dupont"],
+  "washington-dc": ["washington", "washington dc", "d.c.", "georgetown", "dupont"],
   chicago: ["chicago", "river north", "west loop", "fulton"],
   austin: ["austin", "downtown austin", "south congress", "domain"],
-  "los-angeles": ["los angeles", "la", "beverly hills", "santa monica", "west hollywood"],
+  "los-angeles": ["los angeles", "beverly hills", "santa monica", "west hollywood", "hollywood"],
 };
+
+function matchesWord(haystack: string, phrase: string): boolean {
+  const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(haystack);
+}
 
 export function serviceMatchesMarket(
   service: ProviderService,
@@ -77,7 +82,7 @@ export function serviceMatchesMarket(
   if (nearbyProviderIds.has(service.providerId)) return true;
   const hay = `${service.name} ${service.description ?? ""}`.toLowerCase();
   const keys = MARKET_KEYWORDS[market.id] ?? [market.label.toLowerCase()];
-  return keys.some((k) => hay.includes(k));
+  return keys.some((k) => matchesWord(hay, k));
 }
 
 export function selectMarketServices(
