@@ -256,7 +256,15 @@ const COPY: Record<Locale, Copy> = {
   },
 };
 
-export function ServiceOsHub({ locale, viewerName }: { locale: Locale; viewerName: string | null }) {
+export function ServiceOsHub({
+  locale,
+  viewerName,
+  viewerScope,
+}: {
+  locale: Locale;
+  viewerName: string | null;
+  viewerScope: string;
+}) {
   const c = COPY[locale];
   const { show } = useToast();
 
@@ -272,19 +280,19 @@ export function ServiceOsHub({ locale, viewerName }: { locale: Locale; viewerNam
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
-      setPrefs(loadMemoryPrefs());
-      const ops = loadOperations();
+      setPrefs(loadMemoryPrefs(viewerScope));
+      const ops = loadOperations(viewerScope);
       setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [viewerScope]);
 
   const updatePrefs = (patch: Partial<UserMemoryPrefs>) => {
     setPrefs((prev) => {
       const next = { ...prev, ...patch };
-      saveMemoryPrefs(next);
+      saveMemoryPrefs(next, viewerScope);
       return next;
     });
   };
@@ -308,7 +316,7 @@ export function ServiceOsHub({ locale, viewerName }: { locale: Locale; viewerNam
       });
       if (controller.signal.aborted) return;
       setProposal(result);
-      const updatedOps = upsertOperation(result);
+      const updatedOps = upsertOperation(result, viewerScope);
       setPendingCount(updatedOps.filter((o) => o.status === "awaiting_approval").length);
       if (prefs.enabled) {
         updatePrefs({ recentIntents: [trimmed, ...prefs.recentIntents.filter((x) => x !== trimmed)].slice(0, 5) });
@@ -322,7 +330,7 @@ export function ServiceOsHub({ locale, viewerName }: { locale: Locale; viewerNam
     setProposal((prev) => {
       if (!prev) return prev;
       const next = updater(prev);
-      const ops = upsertOperation(next);
+      const ops = upsertOperation(next, viewerScope);
       setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
       return next;
     });

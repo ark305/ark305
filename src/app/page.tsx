@@ -9,5 +9,5 @@ export default async function HomePage() {
   const { locale } = await getContext();
   const viewer = await getViewer();
   const me = supabaseReady ? viewer.profile : getProfile(CURRENT_HANDLE)!;
-  return <ServiceOsHub locale={locale} viewerName={me?.name ?? null} />;
+  return <ServiceOsHub locale={locale} viewerName={me?.name ?? null} viewerScope={viewer.userId ?? "guest"} />;
 }

@@ -1,8 +1,13 @@
 import type { PrototypeMetrics, ServiceOsProposal, UserMemoryPrefs } from "./types";
 
-const OPS_KEY = "ark305.service_os.operations.v1";
-const PREFS_KEY = "ark305.service_os.prefs.v1";
+const OPS_KEY_PREFIX = "ark305.service_os.operations.v2";
+const PREFS_KEY_PREFIX = "ark305.service_os.prefs.v2";
 const MAX_OPS = 25;
+
+function scopeKey(prefix: string, scope?: string | null): string {
+  const safe = scope && scope.trim().length > 0 ? scope.trim() : "guest";
+  return `${prefix}:${safe}`;
+}
 
 export const DEFAULT_PREFS: UserMemoryPrefs = {
   enabled: true,
@@ -11,10 +16,10 @@ export const DEFAULT_PREFS: UserMemoryPrefs = {
   recentIntents: [],
 };
 
-export function loadOperations(): ServiceOsProposal[] {
+export function loadOperations(scope?: string | null): ServiceOsProposal[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(OPS_KEY);
+    const raw = window.localStorage.getItem(scopeKey(OPS_KEY_PREFIX, scope));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? (parsed as ServiceOsProposal[]) : [];
@@ -23,26 +28,26 @@ export function loadOperations(): ServiceOsProposal[] {
   }
 }
 
-export function saveOperations(ops: ServiceOsProposal[]): void {
+export function saveOperations(ops: ServiceOsProposal[], scope?: string | null): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(OPS_KEY, JSON.stringify(ops.slice(0, MAX_OPS)));
+    window.localStorage.setItem(scopeKey(OPS_KEY_PREFIX, scope), JSON.stringify(ops.slice(0, MAX_OPS)));
   } catch {
     // Ignore storage quota errors in private browsing.
   }
 }
 
-export function upsertOperation(op: ServiceOsProposal): ServiceOsProposal[] {
-  const current = loadOperations();
+export function upsertOperation(op: ServiceOsProposal, scope?: string | null): ServiceOsProposal[] {
+  const current = loadOperations(scope);
   const next = [op, ...current.filter((item) => item.id !== op.id)].slice(0, MAX_OPS);
-  saveOperations(next);
+  saveOperations(next, scope);
   return next;
 }
 
-export function loadMemoryPrefs(): UserMemoryPrefs {
+export function loadMemoryPrefs(scope?: string | null): UserMemoryPrefs {
   if (typeof window === "undefined") return DEFAULT_PREFS;
   try {
-    const raw = window.localStorage.getItem(PREFS_KEY);
+    const raw = window.localStorage.getItem(scopeKey(PREFS_KEY_PREFIX, scope));
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<UserMemoryPrefs>;
     return {
@@ -59,10 +64,10 @@ export function loadMemoryPrefs(): UserMemoryPrefs {
   }
 }
 
-export function saveMemoryPrefs(prefs: UserMemoryPrefs): void {
+export function saveMemoryPrefs(prefs: UserMemoryPrefs, scope?: string | null): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
+    window.localStorage.setItem(scopeKey(PREFS_KEY_PREFIX, scope), JSON.stringify(prefs));
   } catch {
     // Ignore storage quota errors.
   }

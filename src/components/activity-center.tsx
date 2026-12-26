@@ -82,7 +82,7 @@ const COPY = {
   },
 };
 
-export function ActivityCenter({ locale }: { locale: Locale }) {
+export function ActivityCenter({ locale, viewerScope }: { locale: Locale; viewerScope: string }) {
   const c = COPY[locale];
   const { show } = useToast();
   const [ops, setOps] = useState<ServiceOsProposal[]>([]);
@@ -91,12 +91,12 @@ export function ActivityCenter({ locale }: { locale: Locale }) {
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
-      if (active) setOps(loadOperations());
+      if (active) setOps(loadOperations(viewerScope));
     });
     return () => {
       active = false;
     };
-  }, []);
+  }, [viewerScope]);
 
   const metrics = computeMetrics(ops);
   const conversionPct =
@@ -110,12 +110,12 @@ export function ActivityCenter({ locale }: { locale: Locale }) {
   });
 
   const handleApprove = (op: ServiceOsProposal) => {
-    setOps(upsertOperation(approveProposal(op)));
+    setOps(upsertOperation(approveProposal(op), viewerScope));
     show(c.approvedToast);
   };
 
   const handleCancel = (op: ServiceOsProposal) => {
-    setOps(upsertOperation(cancelProposal(op)));
+    setOps(upsertOperation(cancelProposal(op), viewerScope));
     show(c.cancelledToast);
   };
 
