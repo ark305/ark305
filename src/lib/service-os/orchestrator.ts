@@ -22,11 +22,11 @@ export function detectWorkflow(prompt: string, explicit?: WorkflowKind): Workflo
       norm,
     );
   const isCommercialBundle =
-    /\b(paquete|bundle|clientes|leads|website|crm|ghl|comercial|empresa|business|ventas|agency|agencia)\b/.test(norm);
+    /\b(paquete|bundle|clientes|leads|website|web|crm|ghl|comercial|empresa|business|ventas|agency|agencia)\b/.test(norm);
 
   if (isPersonalDay && !isContentStrategy) return "personal_day";
   if (isCommercialBundle && !isContentStrategy) return "commercial_bundle";
-  if (isContentStrategy || /\b(contenido|content|post|creator|creador)\b/.test(norm)) return "content_strategy";
+  if (isContentStrategy || /\b(contenido|content|posts?|creator|creador)\b/.test(norm)) return "content_strategy";
   return "personal_day";
 }
 
