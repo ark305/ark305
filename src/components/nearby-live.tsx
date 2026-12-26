@@ -24,11 +24,12 @@ type OriginMode = "pending" | "gps" | "manual";
 export type ProviderDirectory = Record<string, { name: string; area: string }>;
 
 function nearestMarket(coords: { latitude: number; longitude: number }): ArkMarket {
+  const cosLat = Math.cos((coords.latitude * Math.PI) / 180);
   let best = DEFAULT_DEMO_MARKET;
   let bestDist = Infinity;
   for (const m of ARK_MARKETS) {
     const dLat = m.latitude - coords.latitude;
-    const dLon = m.longitude - coords.longitude;
+    const dLon = (m.longitude - coords.longitude) * cosLat;
     const dist = dLat * dLat + dLon * dLon;
     if (dist < bestDist) {
       bestDist = dist;
