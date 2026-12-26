@@ -38,7 +38,10 @@ export function loadOperations(scope?: string | null): ServiceOsProposal[] {
     const raw = window.localStorage.getItem(scopeKey(OPS_KEY_PREFIX, scope));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as ServiceOsProposal[]) : [];
+    if (!Array.isArray(parsed)) return [];
+    return (parsed as Array<ServiceOsProposal & { status: string }>).map((item) =>
+      item.status === "queued_live" ? { ...item, status: "saved_locally" } : (item as ServiceOsProposal),
+    );
   } catch {
     return [];
   }
