@@ -12,6 +12,7 @@ import {
 } from "@/lib/service-os/orchestrator";
 import {
   DEFAULT_PREFS,
+  findOperation,
   loadMemoryPrefs,
   loadOperations,
   saveMemoryPrefs,
@@ -278,14 +279,25 @@ export function ServiceOsHub({
 
   useEffect(() => {
     let active = true;
+    const syncFromStorage = () => {
+      if (!active) return;
+      const ops = loadOperations(viewerScope);
+      setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
+      setProposal((prev) => {
+        if (!prev) return prev;
+        const latest = ops.find((o) => o.id === prev.id);
+        return latest && latest.updatedAt !== prev.updatedAt ? latest : prev;
+      });
+    };
     queueMicrotask(() => {
       if (!active) return;
       setPrefs(loadMemoryPrefs(viewerScope));
-      const ops = loadOperations(viewerScope);
-      setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
+      syncFromStorage();
     });
+    window.addEventListener("storage", syncFromStorage);
     return () => {
       active = false;
+      window.removeEventListener("storage", syncFromStorage);
     };
   }, [viewerScope]);
 
@@ -329,7 +341,14 @@ export function ServiceOsHub({
   const mutateProposal = (updater: (current: ServiceOsProposal) => ServiceOsProposal) => {
     setProposal((prev) => {
       if (!prev) return prev;
-      const next = updater(prev);
+      const stored = findOperation(prev.id, viewerScope);
+      // If another tab already decided this proposal, sync to the recorded decision instead of overwriting it.
+      if (stored && stored.status !== "awaiting_approval") {
+        const ops = loadOperations(viewerScope);
+        setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
+        return stored;
+      }
+      const next = updater(stored ?? prev);
       const ops = upsertOperation(next, viewerScope);
       setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
       return next;

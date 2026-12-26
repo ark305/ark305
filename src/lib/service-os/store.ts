@@ -45,8 +45,17 @@ export function saveOperations(ops: ServiceOsProposal[], scope?: string | null):
   }
 }
 
+export function findOperation(id: string, scope?: string | null): ServiceOsProposal | null {
+  return loadOperations(scope).find((item) => item.id === id) ?? null;
+}
+
 export function upsertOperation(op: ServiceOsProposal, scope?: string | null): ServiceOsProposal[] {
   const current = loadOperations(scope);
+  const existing = current.find((item) => item.id === op.id);
+  // Never allow a stale awaiting_approval copy (e.g. from another tab) to overwrite a recorded decision.
+  if (existing && existing.status !== "awaiting_approval" && (op.status === "awaiting_approval" || op.audit.length < existing.audit.length)) {
+    return current;
+  }
   const next = trimOperations([op, ...current.filter((item) => item.id !== op.id)]);
   saveOperations(next, scope);
   return next;
