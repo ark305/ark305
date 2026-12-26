@@ -1,77 +1,121 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import type { Level, Side } from "@/lib/mode";
-import { IconCap, IconCrown, IconSearch, IconSparkle } from "./icons";
-import { Photo } from "./photo";
 
 type Labels = { label: string; profile: string; home: string; panel: string; discover: string; talent: string; academy: string; ai: string };
-type Tab = "profile" | "home" | "ai" | "search" | "academy";
+type PillTab = "home" | "social" | "ai" | "bundles" | "profile";
 
-// Barra de abajo:
-// Personal → Perfil · Inicio · ARK IA (Mi día) · Descubrir · Academia (turquesa)
-// Business → Perfil · Inicio del negocio · ARK IA (equipo) · Talento · Academia (dorado)
-export function BottomNav({ labels, avatar, name, handle, side, level }: { labels: Labels; avatar: string | null; name: string; handle: string | null; side: Side; level: Level }) {
-  const path = usePathname();
-  const biz = side === "business";
-  const first = path.split("/")[1];
-
-  const active: Tab | null =
-    first === "panel" || first === "comunidad" || first === "documentos" || first === "revender" || first === "ganar" || first === "crear"
-      ? "home"
-      : first === "perfil" || first === "snapshot" || (handle && path === `/@${handle}`)
-        ? "profile"
-        : path === "/" || first === "mi-dia" || first === "equipo" || first === "diagnostico"
-          ? "ai"
-          : first === "descubrir" || first === "talento" || first === "servicios"
-            ? "search"
-            : first === "actividad" || first === "academia"
-              ? "academy"
-              : null;
-
-  const slot = (on: boolean) =>
-    `flex h-14 items-center justify-center rounded-[28px] transition-[width,background-color] duration-300 ${on ? "w-[84px] bg-white/[0.12]" : "w-14"}`;
-  const link = (tab: Tab, href: string, label: string, children: React.ReactNode) => (
-    <Link href={href} aria-label={label} aria-current={active === tab ? "page" : undefined} className={slot(active === tab)}>
-      {children}
-    </Link>
+function IconHome({ active }: { active: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9.5V20h14V9.5" />
+    </svg>
   );
+}
+
+function IconSocial({ active }: { active: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="3" y="3" width="18" height="18" rx="5" />
+      <circle cx="12" cy="12" r="4" />
+      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+    </svg>
+  );
+}
+
+function IconArkAi() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 3l2.2 6.8L21 12l-6.8 2.2L12 21l-2.2-6.8L3 12l6.8-2.2L12 3Z" />
+    </svg>
+  );
+}
+
+function IconBundles({ active }: { active: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12 2 3 7l9 5 9-5-9-5Z" />
+      <path d="M3 12l9 5 9-5" />
+      <path d="M3 17l9 5 9-5" />
+    </svg>
+  );
+}
+
+function IconProfile({ active }: { active: boolean }) {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.2 : 1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <circle cx="12" cy="8" r="4" />
+      <path d="M4 20a8 8 0 0 1 16 0" />
+    </svg>
+  );
+}
+
+// Muse-style minimal floating pill bottom nav: Home, Social, ARK AI (central action), Bundles, Profile.
+export function BottomNav({
+  labels,
+}: {
+  labels: Labels;
+  avatar: string | null;
+  name: string;
+  handle: string | null;
+  side: Side;
+  level: Level;
+}) {
+  const path = usePathname();
+  const searchParams = useSearchParams();
+  const first = path.split("/")[1];
+  const isChatForced = path === "/" && (searchParams.get("view") === "chat" || Boolean(searchParams.get("q")));
+
+  const active: PillTab =
+    isChatForced
+      ? "ai"
+      : first === "comunidad"
+        ? "social"
+        : first === "servicios" || first === "descubrir" || first === "talento"
+          ? "bundles"
+          : first === "perfil" || first === "portales" || first === "panel" || first === "actividad"
+            ? "profile"
+            : "home";
+
+  const items: { id: PillTab; href: string; label: string; center?: boolean; icon: (on: boolean) => React.ReactNode }[] = [
+    { id: "home", href: "/", label: "Home", icon: (on) => <IconHome active={on} /> },
+    { id: "social", href: "/comunidad", label: "Social", icon: (on) => <IconSocial active={on} /> },
+    { id: "ai", href: "/?view=chat", label: "ARK AI", center: true, icon: () => <IconArkAi /> },
+    { id: "bundles", href: "/servicios", label: "Bundles", icon: (on) => <IconBundles active={on} /> },
+    { id: "profile", href: "/perfil", label: "Profile", icon: (on) => <IconProfile active={on} /> },
+  ];
 
   return (
     <nav
       aria-label={labels.label}
-      className="glass fixed inset-x-0 z-40 mx-auto flex h-[72px] w-[calc(100%-32px)] max-w-[398px] items-center justify-between rounded-[36px] px-2.5 shadow-[0_20px_50px_-12px_rgb(0_0_0/0.8)]"
+      className="fixed inset-x-0 z-40 mx-auto flex h-[58px] w-fit max-w-[calc(100%-32px)] items-center gap-1.5 rounded-full border border-white/14 bg-[#0D0E10]/92 px-2 shadow-[0_18px_48px_-12px_rgb(0_0_0/0.85)] backdrop-blur-xl"
       style={{ bottom: "calc(18px + env(safe-area-inset-bottom))" }}
     >
-      {link(
-        "profile",
-        "/perfil",
-        labels.profile,
-        <span className="gold-grad relative size-[36px] rounded-full p-[2px]">
-          <span className="relative block size-full overflow-hidden rounded-full">
-            <Photo src={avatar} name={name} sizes="36px" />
-          </span>
-          {level === "vip" && (
-            <span className="absolute -top-1.5 -right-1.5 flex size-[18px] items-center justify-center rounded-full bg-[#D8B170] ring-2 ring-ink">
-              <IconCrown size={11} stroke="#08090B" weight={2.2} />
-            </span>
-          )}
-        </span>,
-      )}
-      {link(
-        "home",
-        biz ? "/panel" : "/comunidad",
-        biz ? labels.panel : labels.home,
-        <span className="gold-grad flex size-8 items-center justify-center rounded-[9px] font-display text-[17px] font-semibold text-ink">A</span>,
-      )}
-      <Link href="/" aria-label={labels.ai} aria-current={active === "ai" ? "page" : undefined} className="flex size-14 items-center justify-center">
-        <span className="gold-grad flex size-[50px] items-center justify-center rounded-full shadow-[0_8px_24px_-8px_var(--accent)]">
-          <IconSparkle stroke="#08090B" weight={2} />
-        </span>
-      </Link>
-      {link("search", biz ? "/talento" : "/descubrir", biz ? labels.talent : labels.discover, <IconSearch size={26} stroke="#EFE6D8" weight={1.9} />)}
-      {link("academy", "/actividad", "Activity", <IconCap size={26} stroke="#EFE6D8" weight={1.7} />)}
+      {items.map((item) => {
+        const on = active === item.id;
+        return (
+          <Link
+            key={item.id}
+            href={item.href}
+            aria-label={item.label}
+            aria-current={on ? "page" : undefined}
+            className={`flex size-11 items-center justify-center rounded-full transition-colors ${
+              item.center
+                ? on
+                  ? "bg-white text-black ring-2 ring-white/40"
+                  : "bg-white text-black hover:opacity-90"
+                : on
+                  ? "bg-white/18 text-white"
+                  : "text-white/55 hover:bg-white/[0.08] hover:text-white"
+            }`}
+          >
+            {item.icon(on)}
+          </Link>
+        );
+      })}
     </nav>
   );
 }

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { IconChevron, IconCrown } from "@/components/icons";
+import { HomeStartSwitch } from "@/components/home-start-switch";
 import { SideSwitch } from "@/components/side-switch";
 import { ProfileView } from "@/components/profile-view";
 import { SignIn } from "@/components/sign-in";
@@ -18,12 +19,12 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export default async function MyProfilePage() {
-  const { locale, t, mode, level, exp } = await getContext();
+  const { locale, t, mode, level, exp, homeStart } = await getContext();
 
   // Sin base de datos conectada: perfil de ejemplo (Lente 305), como antes.
   if (!supabaseReady) {
     const me = getProfile(CURRENT_HANDLE)!;
-    return <ProfileView profile={me} isOwner locale={locale} t={t} mode={mode} level={level} exp={exp} />;
+    return <ProfileView profile={me} isOwner locale={locale} t={t} mode={mode} level={level} exp={exp} homeStart={homeStart} />;
   }
 
   const viewer = await getViewer();
@@ -37,17 +38,18 @@ export default async function MyProfilePage() {
         isOwner
         real
         signedIn
+        homeStart={homeStart}
         locale={locale}
         t={t}
         mode={mode}
         level={level}
-      exp={exp}
+        exp={exp}
         steps={{ photo: !!r.photo_url, service: viewer.services.length > 0, bio: r.bio_link, shared: r.shared }}
       />
     );
   }
 
-  // Invitado: entrar, y mientras tanto puede cambiar de modo y ver los niveles.
+  // Invitado: entrar, y mientras tanto puede cambiar de modo, inicio y ver los niveles.
   const lvl = getLevel(level);
   return (
     <div className="flex flex-col gap-4 px-4 pt-10">
@@ -55,6 +57,7 @@ export default async function MyProfilePage() {
         ARK<span className="text-gold">305</span>
       </p>
       <SignIn locale={locale} />
+      <HomeStartSwitch initial={homeStart} locale={locale} />
       <SideSwitch side={mode === "ofrecer" ? "business" : "personal"} labels={{ label: t.side.label, personal: t.side.personal, business: t.side.business }} />
       <p className="text-center text-[13px] text-mute">{mode === "ofrecer" ? t.side.businessTag : t.side.personalTag}</p>
       <Link href="/snapshot" className="flex h-12 items-center justify-center rounded-full border border-gold/30 text-[15px] font-bold text-gold">

@@ -69,6 +69,17 @@ const MARKET_KEYWORDS: Record<MarketId, string[]> = {
   "los-angeles": ["los angeles", "beverly hills", "santa monica", "west hollywood", "hollywood"],
 };
 
+const MARKET_PRIMARY_CITIES: Record<MarketId, string[]> = {
+  "bay-area": ["bay area", "san jose", "palo alto", "silicon valley", "cupertino", "mountain view"],
+  "san-francisco": ["san francisco", "sf"],
+  nyc: ["new york city", "new york", "nyc", "manhattan", "brooklyn"],
+  boston: ["boston", "cambridge"],
+  "washington-dc": ["washington dc", "washington d.c.", "washington", "d.c."],
+  chicago: ["chicago"],
+  austin: ["austin"],
+  "los-angeles": ["los angeles", "beverly hills", "santa monica", "west hollywood", "hollywood"],
+};
+
 const MARKET_UPPER_CODES: Partial<Record<MarketId, string[]>> = {
   "washington-dc": ["DC"],
   "los-angeles": ["LA"],
@@ -90,6 +101,20 @@ export function serviceMatchesMarket(
   if (keys.some((k) => matchesWord(raw, k))) return true;
   const codes = MARKET_UPPER_CODES[market.id];
   return codes ? codes.some((code) => matchesWord(raw, code, true)) : false;
+}
+
+export function detectMarketFromPrompt(prompt: string, fallback: MarketId): MarketId {
+  // Pass 1: explicit city/metro names always take precedence over neighborhoods or incidental words.
+  for (const m of ARK_MARKETS) {
+    const cities = MARKET_PRIMARY_CITIES[m.id] ?? [m.label.toLowerCase()];
+    if (cities.some((c) => matchesWord(prompt, c))) return m.id;
+  }
+  // Pass 2: case-sensitive uppercase metro codes (DC, LA).
+  for (const m of ARK_MARKETS) {
+    const codes = MARKET_UPPER_CODES[m.id];
+    if (codes?.some((code) => matchesWord(prompt, code, true))) return m.id;
+  }
+  return fallback;
 }
 
 export function selectMarketServices(
@@ -127,10 +152,16 @@ export async function runCatalogSearchTool(
   }
 
   try {
-    const res = await searchServices({ q: params.query, limit: 20 }, ctx.signal);
+    const allItems: ProviderService[] = [];
+    const pageSize = 50;
+    for (let page = 0; page < 5; page += 1) {
+      const res = await searchServices({ q: params.query, limit: pageSize, offset: page * pageSize }, ctx.signal);
+      allItems.push(...res.items);
+      if (res.items.length < pageSize) break;
+    }
     const filtered = params.categories?.length
-      ? res.items.filter((s) => params.categories!.includes(s.category))
-      : res.items;
+      ? allItems.filter((s) => params.categories!.includes(s.category))
+      : allItems;
     return {
       data: filtered,
       source: "live",
@@ -354,6 +385,58 @@ export function runComposeExecutionItemsTool(
   };
 
   let items: ExecutionItem[] = [];
+  // CTO Blocker fix: in live mode, NEVER invent hardcoded providers or prices.
+  // Only compose items from real ark305-api catalog services matched to this market.
+  if (source === "live") {
+    const isCommercialService = (s: ProviderService) =>
+      s.category === "content" ||
+      /\b(web|website|crm|gohighlevel|ghl|ads?|campaigns?|campañas?|marketing|audiovisual|video|reels?|seo|funnel|growth)\b/i.test(
+        `${s.name} ${s.description ?? ""}`,
+      );
+    const picked =
+      workflow === "personal_day"
+        ? (["transport", "content", "dining"] as const)
+            .map((cat) => marketServices.find((s) => s.category === cat))
+            .filter((s): s is ProviderService => Boolean(s))
+        : workflow === "content_strategy"
+          ? marketServices.filter((s) => s.category === "content").slice(0, 2)
+          : marketServices.filter(isCommercialService).slice(0, 4);
+
+    items = picked.map((svc, idx) => ({
+      id: `live-${idx + 1}-${svc.id}`,
+      serviceId: svc.id,
+      name: svc.name,
+      providerName: es ? "Proveedor verificado" : "Verified provider",
+      category: svc.category,
+      marketLabel: ctx.market.label,
+      deliverable: svc.description ?? (es ? "Servicio activo del catálogo" : "Active catalog service"),
+      owner: es ? "Proveedor verificado" : "Verified provider",
+      slot: slotForService(svc, idx, unverifiedLiveSlot),
+      costCents: svc.priceCents,
+      included: true,
+    }));
+
+    return {
+      data: items,
+      source: "live",
+      invocation: makeInvocation(
+        "bundles.compose",
+        "bundles:quote",
+        true,
+        items.length > 0 ? "ok" : "error",
+        started,
+        "live",
+        items.length > 0
+          ? es
+            ? `${items.length} servicios reales del catálogo en ${ctx.market.label}`
+            : `${items.length} live catalog services in ${ctx.market.label}`
+          : es
+            ? `Sin servicios activos en ${ctx.market.label} (no se inventan precios ni proveedores)`
+            : `No active live services in ${ctx.market.label} (no hardcoded prices or providers invented)`,
+      ),
+    };
+  }
+
   if (workflow === "personal_day") {
     const pick = (cat: ServiceCategory) => marketServices.find((s) => s.category === cat);
     const transport = pick("transport");

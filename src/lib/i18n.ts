@@ -38,10 +38,13 @@ export async function getContext() {
     experienceToSide(jar.get("exp")?.value) ??
     (jar.get("mode")?.value === "ofrecer" ? "business" : null);
   const current = side ?? "personal";
+  const homeCookie = jar.get("home")?.value;
+  const homeStart: "ai" | "feed" = homeCookie === "feed" ? "feed" : "ai";
   return {
     locale,
     t,
     side,
+    homeStart,
     level: parseLevel(jar.get("nivel")?.value),
     // Nombres de antes, derivados del interruptor, para las pantallas que ya existían.
     mode: current === "business" ? ("ofrecer" as const) : ("buscar" as const),

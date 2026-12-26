@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Suspense } from "react";
 import { Fraunces, Manrope } from "next/font/google";
 import { BottomNav } from "@/components/bottom-nav";
 import { ToastProvider } from "@/components/toast";
@@ -59,7 +60,9 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {!side && <DiagnosisGate locale={locale} />}
           {viewer.userId && <DiagnosisSync fromAccount={diagnosis && "answers" in diagnosis ? sanitize(diagnosis.answers) : null} />}
           <SideFade side={side ?? "personal"} />
-          <BottomNav labels={t.nav} avatar={me?.photo ?? null} name={me?.name ?? ""} handle={me?.handle ?? null} side={side ?? "personal"} level={level} />
+          <Suspense fallback={null}>
+            <BottomNav labels={t.nav} avatar={me?.photo ?? null} name={me?.name ?? ""} handle={me?.handle ?? null} side={side ?? "personal"} level={level} />
+          </Suspense>
         </ToastProvider>
       </body>
     </html>

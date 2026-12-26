@@ -6,6 +6,7 @@ import { formatCount, formatPrice, type Profile } from "@/lib/mock-data";
 import { LEVEL_COLOR, type Level, type Mode } from "@/lib/mode";
 import { IconCheck, IconChevron, IconCrown, IconFacebook, IconInstagram, IconPen, IconPlus, IconTikTok } from "./icons";
 import { IconSparkle } from "./icons";
+import { HomeStartSwitch } from "./home-start-switch";
 import { SideSwitch } from "./side-switch";
 import { CopyLinkButton, Dismissible, ProfileMenu, StepButton } from "./profile-actions";
 import { Photo } from "./photo";
@@ -25,6 +26,7 @@ export function ProfileView({
   level,
   real = false,
   signedIn = false,
+  homeStart = "ai",
   steps: realSteps,
 }: {
   profile: Profile;
@@ -35,6 +37,7 @@ export function ProfileView({
   level: Level;
   real?: boolean; // perfil real en Supabase (se puede editar)
   signedIn?: boolean;
+  homeStart?: "ai" | "feed";
   steps?: Steps;
   exp?: unknown;
 }) {
@@ -121,9 +124,10 @@ export function ProfileView({
         </div>
       </section>
 
-      {/* Tu cuenta: modo y nivel (solo lo ves tú) */}
+      {/* Tu cuenta: pantalla de inicio, modo y nivel (solo lo ves tú) */}
       {isOwner && (
         <section className="mx-3.5 mt-6 flex flex-col gap-3">
+          <HomeStartSwitch initial={homeStart} locale={locale} />
           <SideSwitch side={offer ? "business" : "personal"} labels={{ label: t.side.label, personal: t.side.personal, business: t.side.business }} />
           <p className="text-center text-[13px] text-mute">{offer ? t.side.businessTag : t.side.personalTag}</p>
           <Link href="/snapshot" className="flex items-center gap-3 rounded-[22px] border border-gold/30 bg-gold/[0.06] p-3.5">
