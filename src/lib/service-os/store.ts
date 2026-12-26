@@ -28,10 +28,18 @@ export function loadOperations(scope?: string | null): ServiceOsProposal[] {
   }
 }
 
+function trimOperations(ops: ServiceOsProposal[]): ServiceOsProposal[] {
+  const pending = ops.filter((item) => item.status === "awaiting_approval");
+  const rest = ops.filter((item) => item.status !== "awaiting_approval");
+  const remainingSlots = Math.max(0, MAX_OPS - pending.length);
+  const keptIds = new Set([...pending, ...rest.slice(0, remainingSlots)].map((item) => item.id));
+  return ops.filter((item) => keptIds.has(item.id));
+}
+
 export function saveOperations(ops: ServiceOsProposal[], scope?: string | null): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(scopeKey(OPS_KEY_PREFIX, scope), JSON.stringify(ops.slice(0, MAX_OPS)));
+    window.localStorage.setItem(scopeKey(OPS_KEY_PREFIX, scope), JSON.stringify(trimOperations(ops)));
   } catch {
     // Ignore storage quota errors in private browsing.
   }
@@ -39,7 +47,7 @@ export function saveOperations(ops: ServiceOsProposal[], scope?: string | null):
 
 export function upsertOperation(op: ServiceOsProposal, scope?: string | null): ServiceOsProposal[] {
   const current = loadOperations(scope);
-  const next = [op, ...current.filter((item) => item.id !== op.id)].slice(0, MAX_OPS);
+  const next = trimOperations([op, ...current.filter((item) => item.id !== op.id)]);
   saveOperations(next, scope);
   return next;
 }
