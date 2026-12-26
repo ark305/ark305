@@ -271,6 +271,7 @@ export function ServiceOsHub({
   const { show } = useToast();
 
   const [prefs, setPrefs] = useState<UserMemoryPrefs>(DEFAULT_PREFS);
+  const prefsRef = useRef<UserMemoryPrefs>(DEFAULT_PREFS);
   const [prompt, setPrompt] = useState("");
   const [running, setRunning] = useState(false);
   const [proposal, setProposal] = useState<ServiceOsProposal | null>(null);
@@ -292,7 +293,9 @@ export function ServiceOsHub({
     };
     queueMicrotask(() => {
       if (!active) return;
-      setPrefs(loadMemoryPrefs(viewerScope));
+      const loaded = loadMemoryPrefs(viewerScope);
+      prefsRef.current = loaded;
+      setPrefs(loaded);
       syncFromStorage();
     });
     window.addEventListener("storage", syncFromStorage);
@@ -303,7 +306,8 @@ export function ServiceOsHub({
   }, [viewerScope]);
 
   const updatePrefs = (patch: Partial<UserMemoryPrefs>) => {
-    const next = { ...prefs, ...patch };
+    const next = { ...prefsRef.current, ...patch };
+    prefsRef.current = next;
     saveMemoryPrefs(next, viewerScope);
     setPrefs(next);
   };
@@ -329,8 +333,10 @@ export function ServiceOsHub({
       setProposal(result);
       const updatedOps = upsertOperation(result, viewerScope);
       setPendingCount(updatedOps.filter((o) => o.status === "awaiting_approval").length);
-      if (prefs.enabled) {
-        updatePrefs({ recentIntents: [trimmed, ...prefs.recentIntents.filter((x) => x !== trimmed)].slice(0, 5) });
+      if (prefsRef.current.enabled) {
+        updatePrefs({
+          recentIntents: [trimmed, ...prefsRef.current.recentIntents.filter((x) => x !== trimmed)].slice(0, 5),
+        });
       }
     } finally {
       if (!controller.signal.aborted) setRunning(false);
