@@ -217,15 +217,16 @@ export function MinimalHome({
 
   useEffect(() => {
     let active = true;
-    if (!initialPrompt.trim()) {
-      queueMicrotask(() => {
-        if (!active) return;
-        const pending = loadOperations(viewerScope).find((o) => o.status === "awaiting_approval");
-        if (pending) {
-          setProposal((prev) => prev ?? pending);
-        }
-      });
-    }
+    queueMicrotask(() => {
+      if (!active) return;
+      const targetPrompt = initialPrompt.trim();
+      const pending = loadOperations(viewerScope).find(
+        (o) => o.status === "awaiting_approval" && (!targetPrompt || o.prompt.trim() === targetPrompt),
+      );
+      if (pending) {
+        setProposal((prev) => prev ?? pending);
+      }
+    });
     // Live mode requires BOTH configured API and a real authenticated session — never env alone.
     if (arkApiReady) {
       void getAccessToken().then((token) => {
