@@ -196,12 +196,20 @@ const COPY: Record<
   },
 };
 
-export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerScope: string }) {
+export function MinimalHome({
+  locale,
+  viewerScope,
+  initialPrompt = "",
+}: {
+  locale: Locale;
+  viewerScope: string;
+  initialPrompt?: string;
+}) {
   const c = COPY[locale];
   const router = useRouter();
   const { show } = useToast();
 
-  const [prompt, setPrompt] = useState("");
+  const [prompt, setPrompt] = useState(initialPrompt);
   const [running, setRunning] = useState(false);
   const [proposal, setProposal] = useState<ServiceOsProposal | null>(null);
   const [hasLiveSession, setHasLiveSession] = useState(false);

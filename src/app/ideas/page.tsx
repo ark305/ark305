@@ -7,14 +7,38 @@ export default async function IdeasPage() {
 
   const ideas = es
     ? [
-        { title: "Día personal completo", detail: "Transporte + sesión de contenido + chef privado en un solo plan." },
-        { title: "Paquete de crecimiento", detail: "Web + CRM GoHighLevel + audiovisual + campañas pagas con margen claro." },
-        { title: "Sprint de contenido", detail: "Reels, LinkedIn y carrusel editables con aprobación por pieza." },
+        {
+          title: "Día personal completo",
+          detail: "Transporte + sesión de contenido + chef privado en un solo plan.",
+          prompt: "Organiza mi día personal con transporte, sesión de contenido y chef privado",
+        },
+        {
+          title: "Paquete de crecimiento",
+          detail: "Web + CRM GoHighLevel + audiovisual + campañas pagas con margen claro.",
+          prompt: "Construye un paquete comercial con website, CRM GoHighLevel, producción audiovisual y campañas",
+        },
+        {
+          title: "Sprint de contenido",
+          detail: "Reels, LinkedIn y carrusel editables con aprobación por pieza.",
+          prompt: "Prepara una estrategia de contenido con Reels, LinkedIn y carrusel editables",
+        },
       ]
     : [
-        { title: "Personal Day", detail: "Transport + content shoot + private chef coordinated in one plan." },
-        { title: "Growth Bundle", detail: "Website + GoHighLevel CRM + audiovisual + paid ads with clear margin." },
-        { title: "Content Sprint", detail: "Editable Reels, LinkedIn & carousel drafts with per-piece approval." },
+        {
+          title: "Personal Day",
+          detail: "Transport + content shoot + private chef coordinated in one plan.",
+          prompt: "Organize my personal day with transport, content shoot, and private chef",
+        },
+        {
+          title: "Growth Bundle",
+          detail: "Website + GoHighLevel CRM + audiovisual + paid ads with clear margin.",
+          prompt: "Build a commercial growth bundle with website, GoHighLevel CRM, audiovisual, and paid campaigns",
+        },
+        {
+          title: "Content Sprint",
+          detail: "Editable Reels, LinkedIn & carousel drafts with per-piece approval.",
+          prompt: "Prepare a content strategy with editable Reels, LinkedIn, and carousel drafts",
+        },
       ];
 
   return (
@@ -34,7 +58,7 @@ export default async function IdeasPage() {
         {ideas.map((idea) => (
           <Link
             key={idea.title}
-            href="/"
+            href={`/?q=${encodeURIComponent(idea.prompt)}`}
             className="flex flex-col gap-1 rounded-[20px] border border-white/10 bg-white/[0.025] p-5 transition-colors hover:border-white/25"
           >
             <span className="text-[15px] font-semibold text-white">{idea.title}</span>
