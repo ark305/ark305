@@ -3,8 +3,10 @@
 import { Photo } from "./photo";
 import Link from "next/link";
 import { useState } from "react";
+import type { Locale } from "@/lib/locale";
 import type { Kind } from "@/lib/mock-data";
-import { IconChevron, IconCrown, IconLock, IconMegaphone, IconPeople, IconSearch } from "./icons";
+import { IconChevron, IconCrown, IconLock, IconMegaphone, IconPeople, IconSearch, IconSparkle } from "./icons";
+import { NearbyLive, type ProviderDirectory } from "./nearby-live";
 import { useToast } from "./toast";
 
 export type DiscoverItem = { handle: string; name: string; role: string; area: string; kind: Kind; kindLabel: string; near: boolean; private: boolean; photo: string | null };
@@ -21,11 +23,27 @@ type Text = {
   privateLocked: string;
   talentTitle: string;
   talentSub: string;
+  servicesTitle: string;
+  servicesSub: string;
 };
 
 const normalize = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 
-export function DiscoverGrid({ items, text, vip, promo }: { items: DiscoverItem[]; text: Text; vip: boolean; promo: Promo }) {
+export function DiscoverGrid({
+  locale,
+  items,
+  providerDirectory,
+  text,
+  vip,
+  promo,
+}: {
+  locale: Locale;
+  items: DiscoverItem[];
+  providerDirectory?: ProviderDirectory;
+  text: Text;
+  vip: boolean;
+  promo: Promo;
+}) {
   const { show } = useToast();
   const [chip, setChip] = useState<Chip>("forYou");
   const [query, setQuery] = useState("");
@@ -75,6 +93,16 @@ export function DiscoverGrid({ items, text, vip, promo }: { items: DiscoverItem[
           </span>
           <IconChevron size={20} className="text-gold" weight={2} />
         </Link>
+        <Link href="/servicios" className="flex h-[68px] items-center gap-3.5 rounded-[22px] border border-teal/35 bg-teal/[0.08] px-[18px]">
+          <span className="gloss flex size-10 shrink-0 items-center justify-center rounded-[13px]" style={{ "--c": "#7FC2B7" } as React.CSSProperties}>
+            <IconSparkle size={20} stroke="#FFFFFF" weight={2} />
+          </span>
+          <span className="flex grow flex-col">
+            <span className="text-[16px] font-extrabold text-white">{text.servicesTitle}</span>
+            <span className="text-[13px] text-cream/70">{text.servicesSub}</span>
+          </span>
+          <IconChevron size={20} className="text-teal" weight={2} />
+        </Link>
         <div className="no-scrollbar -mx-3.5 flex gap-2 overflow-x-auto px-3.5">
           {(Object.keys(text.chips) as Chip[]).map((c) => (
             <button
@@ -92,6 +120,8 @@ export function DiscoverGrid({ items, text, vip, promo }: { items: DiscoverItem[
           ))}
         </div>
       </div>
+
+      {chip === "near" && <NearbyLive locale={locale} providerDirectory={providerDirectory} />}
 
       {shown.length === 0 ? (
         <p className="px-6 pt-10 text-center text-[15px] text-mute">{text.empty}</p>
