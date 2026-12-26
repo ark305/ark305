@@ -58,6 +58,36 @@ export function resolveMarket(marketId: MarketId): ArkMarket {
   return ARK_MARKETS.find((m) => m.id === marketId) ?? ARK_MARKETS[1];
 }
 
+const MARKET_KEYWORDS: Record<MarketId, string[]> = {
+  "bay-area": ["bay area", "san jose", "palo alto", "silicon valley", "cupertino", "mountain view"],
+  "san-francisco": ["san francisco", "soma", "mission", "marina", "embarcadero", "sf"],
+  nyc: ["new york", "nyc", "manhattan", "brooklyn", "soho", "midtown"],
+  boston: ["boston", "back bay", "cambridge", "seaport"],
+  "washington-dc": ["washington", "dc", "georgetown", "dupont"],
+  chicago: ["chicago", "river north", "west loop", "fulton"],
+  austin: ["austin", "downtown austin", "south congress", "domain"],
+  "los-angeles": ["los angeles", "la", "beverly hills", "santa monica", "west hollywood"],
+};
+
+export function serviceMatchesMarket(
+  service: ProviderService,
+  market: ArkMarket,
+  nearbyProviderIds: ReadonlySet<string>,
+): boolean {
+  if (nearbyProviderIds.has(service.providerId)) return true;
+  const hay = `${service.name} ${service.description ?? ""}`.toLowerCase();
+  const keys = MARKET_KEYWORDS[market.id] ?? [market.label.toLowerCase()];
+  return keys.some((k) => hay.includes(k));
+}
+
+export function selectMarketServices(
+  services: ProviderService[],
+  market: ArkMarket,
+  nearbyProviderIds: ReadonlySet<string>,
+): ProviderService[] {
+  return services.filter((s) => serviceMatchesMarket(s, market, nearbyProviderIds));
+}
+
 // 1. Modular Tool: catalog.search (reuses ark-api searchServices)
 export async function runCatalogSearchTool(
   ctx: ToolContext,
@@ -126,7 +156,7 @@ export async function runAvailabilityTool(
 ): Promise<ToolRunResult<{ nextSlots: string[] }>> {
   const started = performance.now();
   const token = arkApiReady ? await getAccessToken() : null;
-  if (!arkApiReady || !token || !providerId) {
+  if (!arkApiReady || !token) {
     const demoSlots = getDemoGhlSlots();
     const flat = Object.entries(demoSlots).flatMap(([day, times]) => times.map((t) => `${day} · ${t}`));
     return {
@@ -140,6 +170,24 @@ export async function runAvailabilityTool(
         started,
         "demo",
         ctx.locale === "es" ? `${flat.length} horarios demo generados` : `${flat.length} dynamic demo slots`,
+      ),
+    };
+  }
+
+  if (!providerId) {
+    return {
+      data: { nextSlots: [] },
+      source: "live",
+      invocation: makeInvocation(
+        "availability.check",
+        "availability:read",
+        true,
+        "ok",
+        started,
+        "live",
+        ctx.locale === "es"
+          ? "Sin proveedor local asignado para verificar calendario GHL"
+          : "No local provider matched for GHL calendar check",
       ),
     };
   }
@@ -201,13 +249,19 @@ export async function runAvailabilityTool(
 }
 
 // 3. Modular Tool: marketplace.nearby (reuses /tracking/nearby)
-export async function runNearbyCapacityTool(ctx: ToolContext): Promise<ToolRunResult<{ activeCount: number; names: string[] }>> {
+export async function runNearbyCapacityTool(
+  ctx: ToolContext,
+): Promise<ToolRunResult<{ activeCount: number; names: string[]; providerIds: string[] }>> {
   const started = performance.now();
   const token = arkApiReady ? await getAccessToken() : null;
   if (!arkApiReady || !token) {
     const demo = getDemoNearbyProviders(ctx.locale, ctx.market.id);
     return {
-      data: { activeCount: demo.length, names: demo.map((p) => p.label) },
+      data: {
+        activeCount: demo.length,
+        names: demo.map((p) => p.label),
+        providerIds: demo.map((p) => p.providerId),
+      },
       source: "demo",
       invocation: makeInvocation(
         "marketplace.nearby",
@@ -229,7 +283,11 @@ export async function runNearbyCapacityTool(ctx: ToolContext): Promise<ToolRunRe
       ctx.signal,
     );
     return {
-      data: { activeCount: res.items.length, names: res.items.map(() => (ctx.locale === "es" ? "Proveedor verificado" : "Verified provider")) },
+      data: {
+        activeCount: res.items.length,
+        names: res.items.map(() => (ctx.locale === "es" ? "Proveedor verificado" : "Verified provider")),
+        providerIds: res.items.map((p) => p.providerId),
+      },
       source: "live",
       invocation: makeInvocation(
         "marketplace.nearby",
@@ -245,7 +303,7 @@ export async function runNearbyCapacityTool(ctx: ToolContext): Promise<ToolRunRe
     };
   } catch {
     return {
-      data: { activeCount: 0, names: [] },
+      data: { activeCount: 0, names: [], providerIds: [] },
       source: "live",
       invocation: makeInvocation(
         "marketplace.nearby",
@@ -264,17 +322,28 @@ export async function runNearbyCapacityTool(ctx: ToolContext): Promise<ToolRunRe
 export function runComposeExecutionItemsTool(
   ctx: ToolContext,
   workflow: WorkflowKind,
-  services: ProviderService[],
-  slots: string[],
+  marketServices: ProviderService[],
+  slotsByProvider: Record<string, string[]>,
+  fallbackDemoSlots: string[],
   source: DataSourceMode,
 ): ToolRunResult<ExecutionItem[]> {
   const started = performance.now();
   const es = ctx.locale === "es";
-  const slot = (i: number, fallback: string) => slots[i] ?? fallback;
+  const unverifiedLiveSlot = es
+    ? "Horario por confirmar con proveedor (sin hueco GHL)"
+    : "Time to be confirmed with provider (no verified GHL slot)";
+  const slotForService = (svc: ProviderService | undefined, demoIndex: number, demoFallback: string) => {
+    if (svc) {
+      const verified = slotsByProvider[svc.providerId];
+      if (verified && verified.length > 0) return verified[0];
+    }
+    if (source === "live") return unverifiedLiveSlot;
+    return fallbackDemoSlots[demoIndex] ?? demoFallback;
+  };
 
   let items: ExecutionItem[] = [];
   if (workflow === "personal_day") {
-    const pick = (cat: ServiceCategory) => services.find((s) => s.category === cat);
+    const pick = (cat: ServiceCategory) => marketServices.find((s) => s.category === cat);
     const transport = pick("transport");
     const dining = pick("dining");
     const content = pick("content");
@@ -288,7 +357,7 @@ export function runComposeExecutionItemsTool(
         marketLabel: ctx.market.label,
         deliverable: es ? "Traslados coordinados toda la jornada" : "Coordinated door-to-door transfers",
         owner: es ? "Chofer verificado" : "Verified chauffeur",
-        slot: slot(0, "10:00"),
+        slot: slotForService(transport, 0, "10:00"),
         costCents: transport?.priceCents ?? 21000,
         included: true,
       },
@@ -301,7 +370,7 @@ export function runComposeExecutionItemsTool(
         marketLabel: ctx.market.label,
         deliverable: es ? "15 fotos + 2 reels entregados en 24h" : "15 photos + 2 reels delivered in 24h",
         owner: es ? "Productor audiovisual" : "Audiovisual producer",
-        slot: slot(1, "13:30"),
+        slot: slotForService(content, 1, "13:30"),
         costCents: content?.priceCents ?? 32000,
         included: true,
       },
@@ -314,12 +383,13 @@ export function runComposeExecutionItemsTool(
         marketLabel: ctx.market.label,
         deliverable: es ? "Menú de temporada, compras y limpieza" : "Seasonal menu, groceries & cleanup",
         owner: es ? "Chef privado verificado" : "Verified private chef",
-        slot: slot(2, "19:30"),
+        slot: slotForService(dining, 2, "19:30"),
         costCents: dining?.priceCents ?? 48000,
         included: true,
       },
     ];
   } else if (workflow === "commercial_bundle") {
+    const content = marketServices.find((s) => s.category === "content");
     items = [
       {
         id: "bundle-1",
@@ -349,15 +419,15 @@ export function runComposeExecutionItemsTool(
       },
       {
         id: "bundle-3",
-        serviceId: "bundle-av",
+        serviceId: content?.id ?? "bundle-av",
         name: es ? `Producción audiovisual (6 piezas) · ${ctx.market.label}` : `Audiovisual production (6 assets) · ${ctx.market.label}`,
         providerName: "Lente Studio",
         category: "content",
         marketLabel: ctx.market.label,
         deliverable: es ? "3 videos verticales + 3 anuncios editados" : "3 vertical videos + 3 edited ad creatives",
         owner: es ? "Productor local verificado" : "Verified local producer",
-        slot: slot(0, es ? "Semana 2" : "Week 2"),
-        costCents: 110000,
+        slot: slotForService(content, 0, es ? "Semana 2" : "Week 2"),
+        costCents: content?.priceCents ?? 110000,
         included: true,
       },
       {
@@ -376,7 +446,7 @@ export function runComposeExecutionItemsTool(
     ];
   } else {
     // content_strategy also offers optional production execution
-    const content = services.find((s) => s.category === "content");
+    const content = marketServices.find((s) => s.category === "content");
     items = [
       {
         id: "content-exec-1",
@@ -387,7 +457,7 @@ export function runComposeExecutionItemsTool(
         marketLabel: ctx.market.label,
         deliverable: es ? "Grabación 2h + edición lista para publicar" : "2h shoot + publish-ready edits",
         owner: es ? "Creador local" : "Local creator",
-        slot: slot(0, "11:00"),
+        slot: slotForService(content, 0, "11:00"),
         costCents: content?.priceCents ?? 32000,
         included: true,
       },

@@ -6,6 +6,7 @@ import {
   runComposeExecutionItemsTool,
   runContentStrategyTool,
   runNearbyCapacityTool,
+  selectMarketServices,
 } from "./tools";
 import type { ServiceOsProposal, WorkflowKind } from "./types";
 
@@ -96,18 +97,62 @@ export async function runOrchestration(input: {
     runNearbyCapacityTool(ctx),
   ]);
 
-  const firstProviderId = catalogRes.data[0]?.providerId;
-  const availRes = await runAvailabilityTool(ctx, firstProviderId);
+  const nearbyProviderIds = new Set(nearbyRes.data.providerIds);
+  const marketServices = selectMarketServices(catalogRes.data, market, nearbyProviderIds);
 
-  const source = catalogRes.source === "live" || nearbyRes.source === "live" || availRes.source === "live" ? "live" : "demo";
+  // Query each distinct selected provider's own GHL calendar (never assign provider A's slots to provider B).
+  const targetCategories =
+    workflow === "personal_day" ? (["transport", "content", "dining"] as const) : (["content"] as const);
+  const distinctProviderIds = Array.from(
+    new Set(
+      targetCategories
+        .map((cat) => marketServices.find((s) => s.category === cat)?.providerId)
+        .filter((id): id is string => Boolean(id)),
+    ),
+  );
 
-  const itemsRes = runComposeExecutionItemsTool(ctx, workflow, catalogRes.data, availRes.data.nextSlots, source);
-  const toolTrace = [catalogRes.invocation, nearbyRes.invocation, availRes.invocation, itemsRes.invocation];
+  const availResults =
+    distinctProviderIds.length > 0
+      ? await Promise.all(
+          distinctProviderIds.map(async (providerId) => ({
+            providerId,
+            res: await runAvailabilityTool(ctx, providerId),
+          })),
+        )
+      : [{ providerId: "", res: await runAvailabilityTool(ctx, undefined) }];
+
+  const slotsByProvider: Record<string, string[]> = {};
+  for (const entry of availResults) {
+    if (entry.providerId) {
+      slotsByProvider[entry.providerId] = entry.res.data.nextSlots;
+    }
+  }
+  const fallbackDemoSlots = availResults.flatMap((e) => e.res.data.nextSlots);
+
+  const source =
+    catalogRes.source === "live" || nearbyRes.source === "live" || availResults.some((e) => e.res.source === "live")
+      ? "live"
+      : "demo";
+
+  const itemsRes = runComposeExecutionItemsTool(
+    ctx,
+    workflow,
+    marketServices,
+    slotsByProvider,
+    fallbackDemoSlots,
+    source,
+  );
+  const toolTrace = [
+    catalogRes.invocation,
+    nearbyRes.invocation,
+    ...availResults.map((e) => e.res.invocation),
+    itemsRes.invocation,
+  ];
 
   const contentDrafts =
     workflow === "content_strategy"
       ? (() => {
-          const contentRes = runContentStrategyTool(ctx, input.prompt, availRes.data.nextSlots);
+          const contentRes = runContentStrategyTool(ctx, input.prompt, fallbackDemoSlots);
           toolTrace.push(contentRes.invocation);
           return contentRes.data;
         })()
