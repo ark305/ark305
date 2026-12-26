@@ -208,6 +208,13 @@ export function MinimalHome({ locale, viewerScope }: { locale: Locale; viewerSco
 
   useEffect(() => {
     let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      const pending = loadOperations(viewerScope).find((o) => o.status === "awaiting_approval");
+      if (pending) {
+        setProposal((prev) => prev ?? pending);
+      }
+    });
     const syncFromStorage = () => {
       if (!active) return;
       const ops = loadOperations(viewerScope);
