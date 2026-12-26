@@ -424,7 +424,7 @@ export function runComposeExecutionItemsTool(
       },
       {
         id: "bundle-3",
-        serviceId: content?.id ?? "bundle-av",
+        serviceId: "bundle-av",
         name: es ? `Producción audiovisual (6 piezas) · ${ctx.market.label}` : `Audiovisual production (6 assets) · ${ctx.market.label}`,
         providerName: "Lente Studio",
         category: "content",
@@ -432,7 +432,7 @@ export function runComposeExecutionItemsTool(
         deliverable: es ? "3 videos verticales + 3 anuncios editados" : "3 vertical videos + 3 edited ad creatives",
         owner: es ? "Productor local verificado" : "Verified local producer",
         slot: slotForService(content, 0, es ? "Semana 2" : "Week 2"),
-        costCents: content?.priceCents ?? 110000,
+        costCents: 110000,
         included: true,
       },
       {
