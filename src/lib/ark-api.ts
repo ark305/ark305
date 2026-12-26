@@ -67,6 +67,40 @@ export type StoredLocation = {
   recordedAt: string;
 };
 
+export type OffDutyResult = {
+  providerId: string;
+  onDuty: false;
+  recordedAt: string | null;
+};
+
+export type MarketId =
+  | "bay-area"
+  | "san-francisco"
+  | "nyc"
+  | "boston"
+  | "washington-dc"
+  | "chicago"
+  | "austin"
+  | "los-angeles";
+
+export type ArkMarket = {
+  id: MarketId;
+  label: string;
+  latitude: number;
+  longitude: number;
+};
+
+export const ARK_MARKETS: readonly ArkMarket[] = [
+  { id: "bay-area", label: "Bay Area (San Jose)", latitude: 37.3382, longitude: -121.8863 },
+  { id: "san-francisco", label: "San Francisco", latitude: 37.7749, longitude: -122.4194 },
+  { id: "nyc", label: "New York City", latitude: 40.7128, longitude: -74.006 },
+  { id: "boston", label: "Boston", latitude: 42.3601, longitude: -71.0589 },
+  { id: "washington-dc", label: "Washington DC", latitude: 38.9072, longitude: -77.0369 },
+  { id: "chicago", label: "Chicago", latitude: 41.8781, longitude: -87.6298 },
+  { id: "austin", label: "Austin", latitude: 30.2672, longitude: -97.7431 },
+  { id: "los-angeles", label: "Los Angeles", latitude: 34.0522, longitude: -118.2437 },
+] as const;
+
 export type NearbyProvider = {
   providerId: string;
   distanceKm: number;
@@ -256,6 +290,10 @@ export function shareLocation(fix: LocationFixInput) {
   return apiFetch<StoredLocation>("/tracking/location", { method: "POST", body: JSON.stringify(fix) });
 }
 
+export function setOffDuty() {
+  return apiFetch<OffDutyResult>("/tracking/off-duty", { method: "POST" });
+}
+
 export function getNearbyProviders(origin: { latitude: number; longitude: number; radiusKm?: number }, signal?: AbortSignal) {
   const sp = new URLSearchParams({
     latitude: origin.latitude.toFixed(6),
@@ -333,10 +371,10 @@ export function getDemoProviderServices(locale: "es" | "en"): ProviderService[] 
   return [
     {
       id: "demo-svc-1",
-      providerId: "demo-provider-lente305",
-      name: es ? "Sesión editorial + reels en Brickell" : "Editorial shoot + reels in Brickell",
-      description: es ? "Fotografía y 2 reels editados en 24h para marca personal o negocio." : "Photography and 2 edited reels delivered in 24h for personal brands or businesses.",
-      priceCents: 28000,
+      providerId: "demo-provider-sf-studio",
+      name: es ? "Sesión editorial + reels · San Francisco" : "Editorial shoot + reels · San Francisco",
+      description: es ? "Fotografía y 2 reels editados en 24h en SoMa y Financial District." : "Photography and 2 edited reels delivered in 24h across SoMa and FiDi.",
+      priceCents: 32000,
       currency: "USD",
       durationMinutes: 120,
       category: "content",
@@ -346,23 +384,10 @@ export function getDemoProviderServices(locale: "es" | "en"): ProviderService[] 
     },
     {
       id: "demo-svc-2",
-      providerId: "demo-provider-bluewater",
-      name: es ? "Charter privado 48ft Biscayne Bay" : "48ft Private Charter · Biscayne Bay",
-      description: es ? "Capitán certificado, hielo, agua y parada en sandbar para hasta 10 personas." : "Licensed captain, ice, water and sandbar stop for up to 10 guests.",
-      priceCents: 125000,
-      currency: "USD",
-      durationMinutes: 240,
-      category: "water",
-      active: true,
-      createdAt: DEMO_TS,
-      updatedAt: DEMO_TS,
-    },
-    {
-      id: "demo-svc-3",
-      providerId: "demo-provider-blackcar",
-      name: es ? "SUV Escalade con chofer (aeropuerto / eventos)" : "Chauffeured Escalade SUV (airport / events)",
-      description: es ? "Traslado privado puerta a puerta en Brickell, Miami Beach y MIA." : "Private door-to-door transfer across Brickell, Miami Beach and MIA.",
-      priceCents: 18500,
+      providerId: "demo-provider-bay-exec",
+      name: es ? "SUV ejecutiva puerta a puerta · Bay Area (San Jose)" : "Executive SUV transfer · Bay Area (San Jose)",
+      description: es ? "Chofer privado entre San Jose, Palo Alto, Mountain View y SFO/SJC." : "Private chauffeur between San Jose, Palo Alto, Mountain View and SFO/SJC.",
+      priceCents: 21000,
       currency: "USD",
       durationMinutes: 90,
       category: "transport",
@@ -371,11 +396,11 @@ export function getDemoProviderServices(locale: "es" | "en"): ProviderService[] 
       updatedAt: DEMO_TS,
     },
     {
-      id: "demo-svc-4",
-      providerId: "demo-provider-chefadri",
-      name: es ? "Chef privado · cena de 4 tiempos" : "Private chef · 4-course dinner",
-      description: es ? "Menú mediterráneo-caribeño a domicilio, compras y limpieza incluidos." : "In-home Mediterranean-Caribbean menu with grocery shopping and cleanup included.",
-      priceCents: 45000,
+      id: "demo-svc-3",
+      providerId: "demo-provider-nyc-chef",
+      name: es ? "Chef privado · cena de 4 tiempos · New York City" : "Private chef · 4-course dinner · New York City",
+      description: es ? "Menú de temporada a domicilio en Manhattan y Brooklyn, compras incluidas." : "Seasonal in-home menu in Manhattan and Brooklyn with groceries included.",
+      priceCents: 48000,
       currency: "USD",
       durationMinutes: 180,
       category: "dining",
@@ -384,11 +409,24 @@ export function getDemoProviderServices(locale: "es" | "en"): ProviderService[] 
       updatedAt: DEMO_TS,
     },
     {
+      id: "demo-svc-4",
+      providerId: "demo-provider-boston-harbor",
+      name: es ? "Charter privado · Boston Harbor" : "Private harbor charter · Boston",
+      description: es ? "Capitán certificado y recorrido privado por Boston Harbor para hasta 8 invitados." : "Licensed captain and private Boston Harbor cruise for up to 8 guests.",
+      priceCents: 95000,
+      currency: "USD",
+      durationMinutes: 180,
+      category: "water",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+    {
       id: "demo-svc-5",
-      providerId: "demo-provider-noches305",
-      name: es ? "Mesa VIP + host en Wynwood / Beach" : "VIP table + host in Wynwood / Beach",
-      description: es ? "Coordinación de entrada prioritaria y mesa reservada sin fila." : "Priority entry coordination and reserved table with zero line.",
-      priceCents: 35000,
+      providerId: "demo-provider-dc-concierge",
+      name: es ? "Producción y logística de eventos · Washington DC" : "Event production & concierge · Washington DC",
+      description: es ? "Coordinación integral para cenas privadas y recepciones en Georgetown y Dupont." : "End-to-end coordination for private dinners and receptions in Georgetown and Dupont.",
+      priceCents: 39000,
       currency: "USD",
       durationMinutes: 180,
       category: "nightlife",
@@ -398,13 +436,39 @@ export function getDemoProviderServices(locale: "es" | "en"): ProviderService[] 
     },
     {
       id: "demo-svc-6",
-      providerId: "demo-provider-casalimpia",
-      name: es ? "Limpieza profunda + turnover Airbnb" : "Deep cleaning + Airbnb turnover",
-      description: es ? "Equipo de 2 personas con insumos ecológicos y checklist fotográfico." : "2-person crew with eco supplies and photo checkout checklist.",
-      priceCents: 16000,
+      providerId: "demo-provider-chicago-home",
+      name: es ? "Limpieza profunda + turnover · Chicago" : "Deep cleaning + turnover · Chicago",
+      description: es ? "Equipo de 2 personas con insumos ecológicos en River North y West Loop." : "2-person crew with eco supplies in River North and West Loop.",
+      priceCents: 17500,
       currency: "USD",
       durationMinutes: 150,
       category: "home",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+    {
+      id: "demo-svc-7",
+      providerId: "demo-provider-austin-wellness",
+      name: es ? "Recuperación móvil + masaje deportivo · Austin" : "Mobile recovery + sports massage · Austin",
+      description: es ? "Sesión a domicilio con terapeuta certificado en Downtown y South Congress." : "In-home session with licensed therapist across Downtown and South Congress.",
+      priceCents: 19000,
+      currency: "USD",
+      durationMinutes: 90,
+      category: "other",
+      active: true,
+      createdAt: DEMO_TS,
+      updatedAt: DEMO_TS,
+    },
+    {
+      id: "demo-svc-8",
+      providerId: "demo-provider-la-vip",
+      name: es ? "Host VIP + mesas reservadas · Los Angeles" : "VIP host + table reservations · Los Angeles",
+      description: es ? "Acceso prioritario y coordinación de mesa en West Hollywood y Beverly Hills." : "Priority access and reserved table coordination in West Hollywood and Beverly Hills.",
+      priceCents: 42000,
+      currency: "USD",
+      durationMinutes: 180,
+      category: "nightlife",
       active: true,
       createdAt: DEMO_TS,
       updatedAt: DEMO_TS,
@@ -414,20 +478,32 @@ export function getDemoProviderServices(locale: "es" | "en"): ProviderService[] 
 
 export type DemoNearbyProvider = NearbyProvider & { label: string; area: string; category: ServiceCategory };
 
-export function getDemoNearbyProviders(locale: "es" | "en"): DemoNearbyProvider[] {
+const DEMO_MARKET_AREAS: Record<MarketId, [string, string, string, string]> = {
+  "bay-area": ["Downtown San Jose", "Santana Row", "Palo Alto", "Mountain View"],
+  "san-francisco": ["SoMa", "Financial District", "Marina", "Mission"],
+  nyc: ["Midtown", "SoHo", "Tribeca", "Williamsburg"],
+  boston: ["Back Bay", "Seaport", "Beacon Hill", "Cambridge"],
+  "washington-dc": ["Georgetown", "Dupont Circle", "Navy Yard", "Shaw"],
+  chicago: ["River North", "West Loop", "Gold Coast", "Lincoln Park"],
+  austin: ["Downtown Austin", "South Congress", "East Austin", "Domain"],
+  "los-angeles": ["West Hollywood", "Beverly Hills", "Santa Monica", "DTLA"],
+};
+
+export function getDemoNearbyProviders(locale: "es" | "en", marketId: MarketId = "san-francisco"): DemoNearbyProvider[] {
   const es = locale === "es";
+  const [a1, a2, a3, a4] = DEMO_MARKET_AREAS[marketId] ?? DEMO_MARKET_AREAS["san-francisco"];
   return [
-    { providerId: "demo-provider-blackcar", label: es ? "Miami Black Car · SUV" : "Miami Black Car · SUV", area: "Brickell", category: "transport", distanceKm: 0.8, ageSeconds: 45 },
-    { providerId: "demo-provider-lente305", label: es ? "Lente 305 · Foto y Drone" : "Lente 305 · Photo & Drone", area: "Downtown Miami", category: "content", distanceKm: 1.4, ageSeconds: 120 },
-    { providerId: "demo-provider-chefadri", label: es ? "Chef Adrián · Privado" : "Chef Adrián · Private", area: "Coconut Grove", category: "dining", distanceKm: 2.3, ageSeconds: 210 },
-    { providerId: "demo-provider-bluewater", label: es ? "Blue Water · Marina" : "Blue Water · Marina", area: "Key Biscayne", category: "water", distanceKm: 3.1, ageSeconds: 310 },
+    { providerId: `demo-${marketId}-car`, label: es ? "ARK Black Car · SUV" : "ARK Black Car · SUV", area: a1, category: "transport", distanceKm: 0.8, ageSeconds: 45 },
+    { providerId: `demo-${marketId}-photo`, label: es ? "Lente Studio · Foto y Video" : "Lente Studio · Photo & Video", area: a2, category: "content", distanceKm: 1.4, ageSeconds: 120 },
+    { providerId: `demo-${marketId}-chef`, label: es ? "Chef Adrián · Privado" : "Chef Adrián · Private", area: a3, category: "dining", distanceKm: 2.3, ageSeconds: 210 },
+    { providerId: `demo-${marketId}-home`, label: es ? "Casa Limpia · Equipo" : "Casa Limpia · Crew", area: a4, category: "home", distanceKm: 3.1, ageSeconds: 310 },
   ];
 }
 
 export function getDemoGhlCalendars(locale: "es" | "en"): GhlCalendar[] {
   const es = locale === "es";
   return [
-    { id: "demo-cal-1", name: es ? "Reservas Miami · Principal" : "Miami Bookings · Main", description: es ? "Disponibilidad de demostración" : "Demo availability", isActive: true },
+    { id: "demo-cal-1", name: es ? "Reservas ARK · Principal" : "ARK Bookings · Main", description: es ? "Disponibilidad de demostración" : "Demo availability", isActive: true },
     { id: "demo-cal-2", name: es ? "Llamada de cotización (15 min)" : "Quote call (15 min)", description: es ? "Consulta rápida con el proveedor" : "Quick consultation with provider", isActive: true },
   ];
 }

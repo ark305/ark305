@@ -18,6 +18,7 @@ import {
   listMyServices,
   listProviderApplications,
   SERVICE_CATEGORIES,
+  setOffDuty,
   shareLocation,
   updateProviderService,
   type GhlAccountStatus,
@@ -348,7 +349,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
     }
   };
 
-  const sendGpsFix = (nextDuty: boolean) => {
+  const goOnDuty = () => {
     if (mode === "loading") return;
     if (typeof navigator === "undefined" || !navigator.geolocation) {
       show(p.gps.unavailable);
@@ -363,12 +364,12 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
         void (async () => {
           try {
             if (mode === "demo") {
-              setOnDuty(nextDuty);
-              setLastFix({ providerId: "demo-self", latitude, longitude, accuracyM: accuracy, onDuty: nextDuty, recordedAt: new Date().toISOString() });
+              setOnDuty(true);
+              setLastFix({ providerId: "demo-self", latitude, longitude, accuracyM: accuracy, onDuty: true, recordedAt: new Date().toISOString() });
               show(p.gps.shared);
               return;
             }
-            const saved = await shareLocation({ latitude, longitude, accuracy, onDuty: nextDuty });
+            const saved = await shareLocation({ latitude, longitude, accuracy, onDuty: true });
             setOnDuty(saved.onDuty);
             setLastFix(saved);
             show(p.gps.shared);
@@ -385,6 +386,25 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
       },
       { enableHighAccuracy: true, timeout: 6000 },
     );
+  };
+
+  const goOffDuty = async () => {
+    if (mode === "loading") return;
+    if (mode === "demo") {
+      setOnDuty(false);
+      show(p.gps.offDutySaved);
+      return;
+    }
+    setBusy(true);
+    try {
+      await setOffDuty();
+      setOnDuty(false);
+      show(p.gps.offDutySaved);
+    } catch (err) {
+      show(err instanceof ArkApiError && err.status === 403 ? p.errorProviderOnly : p.errorGeneric);
+    } finally {
+      setBusy(false);
+    }
   };
 
   const statusLabel =
@@ -627,7 +647,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
             <button
               type="button"
               disabled={busy}
-              onClick={() => sendGpsFix(true)}
+              onClick={goOnDuty}
               className="gold-grad h-10 grow rounded-full text-xs font-bold text-ink disabled:opacity-60"
             >
               {busy ? p.gps.sharing : p.gps.shareNow}
@@ -635,7 +655,7 @@ export function ProviderTools({ locale, initialKind }: { locale: Locale; initial
             <button
               type="button"
               disabled={busy}
-              onClick={() => sendGpsFix(false)}
+              onClick={() => void goOffDuty()}
               className="h-10 rounded-full border border-white/15 px-4 text-xs font-semibold text-cream disabled:opacity-60"
             >
               {p.gps.offDuty}
