@@ -152,10 +152,17 @@ export async function runCatalogSearchTool(
   }
 
   try {
-    const res = await searchServices({ q: params.query, limit: 20 }, ctx.signal);
+    const allItems: ProviderService[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 5; page += 1) {
+      const res = await searchServices({ q: params.query, limit: 50, cursor }, ctx.signal);
+      allItems.push(...res.items);
+      if (!res.nextCursor || res.items.length === 0) break;
+      cursor = res.nextCursor;
+    }
     const filtered = params.categories?.length
-      ? res.items.filter((s) => params.categories!.includes(s.category))
-      : res.items;
+      ? allItems.filter((s) => params.categories!.includes(s.category))
+      : allItems;
     return {
       data: filtered,
       source: "live",
