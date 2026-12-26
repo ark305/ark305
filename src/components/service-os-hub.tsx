@@ -303,11 +303,9 @@ export function ServiceOsHub({
   }, [viewerScope]);
 
   const updatePrefs = (patch: Partial<UserMemoryPrefs>) => {
-    setPrefs((prev) => {
-      const next = { ...prev, ...patch };
-      saveMemoryPrefs(next, viewerScope);
-      return next;
-    });
+    const next = { ...prefs, ...patch };
+    saveMemoryPrefs(next, viewerScope);
+    setPrefs(next);
   };
 
   const executeIntent = async (text: string, explicitWorkflow?: WorkflowKind) => {
@@ -340,20 +338,19 @@ export function ServiceOsHub({
   };
 
   const mutateProposal = (updater: (current: ServiceOsProposal) => ServiceOsProposal) => {
-    setProposal((prev) => {
-      if (!prev) return prev;
-      const stored = findOperation(prev.id, viewerScope);
-      // If another tab already decided this proposal, sync to the recorded decision instead of overwriting it.
-      if (stored && stored.status !== "awaiting_approval") {
-        const ops = loadOperations(viewerScope);
-        setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
-        return stored;
-      }
-      const next = updater(stored ?? prev);
-      const ops = upsertOperation(next, viewerScope);
+    if (!proposal) return;
+    const stored = findOperation(proposal.id, viewerScope);
+    // If another tab already decided this proposal, sync to the recorded decision instead of overwriting it.
+    if (stored && stored.status !== "awaiting_approval") {
+      const ops = loadOperations(viewerScope);
       setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
-      return next;
-    });
+      setProposal(stored);
+      return;
+    }
+    const next = updater(stored ?? proposal);
+    const ops = upsertOperation(next, viewerScope);
+    setPendingCount(ops.filter((o) => o.status === "awaiting_approval").length);
+    setProposal(next);
   };
 
   const toggleItem = (itemId: string) => {
