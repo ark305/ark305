@@ -18,15 +18,15 @@ export function BottomNav({ labels, avatar, name, handle, side, level }: { label
   const first = path.split("/")[1];
 
   const active: Tab | null =
-    path === "/" || first === "panel" || first === "documentos" || first === "revender" || first === "ganar" || first === "crear"
+    first === "panel" || first === "comunidad" || first === "documentos" || first === "revender" || first === "ganar" || first === "crear"
       ? "home"
       : first === "perfil" || first === "snapshot" || (handle && path === `/@${handle}`)
         ? "profile"
-        : first === "mi-dia" || first === "equipo" || first === "diagnostico"
+        : path === "/" || first === "mi-dia" || first === "equipo" || first === "diagnostico"
           ? "ai"
           : first === "descubrir" || first === "talento" || first === "servicios"
             ? "search"
-            : first === "academia"
+            : first === "actividad" || first === "academia"
               ? "academy"
               : null;
 
@@ -61,17 +61,17 @@ export function BottomNav({ labels, avatar, name, handle, side, level }: { label
       )}
       {link(
         "home",
-        biz ? "/panel" : "/",
+        biz ? "/panel" : "/comunidad",
         biz ? labels.panel : labels.home,
         <span className="gold-grad flex size-8 items-center justify-center rounded-[9px] font-display text-[17px] font-semibold text-ink">A</span>,
       )}
-      <Link href={biz ? "/equipo" : "/mi-dia"} aria-label={labels.ai} aria-current={active === "ai" ? "page" : undefined} className="flex size-14 items-center justify-center">
+      <Link href="/" aria-label={labels.ai} aria-current={active === "ai" ? "page" : undefined} className="flex size-14 items-center justify-center">
         <span className="gold-grad flex size-[50px] items-center justify-center rounded-full shadow-[0_8px_24px_-8px_var(--accent)]">
           <IconSparkle stroke="#08090B" weight={2} />
         </span>
       </Link>
       {link("search", biz ? "/talento" : "/descubrir", biz ? labels.talent : labels.discover, <IconSearch size={26} stroke="#EFE6D8" weight={1.9} />)}
-      {link("academy", "/academia", labels.academy, <IconCap size={26} stroke="#EFE6D8" weight={1.7} />)}
+      {link("academy", "/actividad", "Activity", <IconCap size={26} stroke="#EFE6D8" weight={1.7} />)}
     </nav>
   );
 }

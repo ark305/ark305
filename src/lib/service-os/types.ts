@@ -1,0 +1,116 @@
+import type { MarketId, ServiceCategory } from "@/lib/ark-api";
+
+export type PipelineStage = "intent" | "plan" | "tools" | "approval" | "execution" | "verification";
+
+export const PIPELINE_STAGES: readonly PipelineStage[] = [
+  "intent",
+  "plan",
+  "tools",
+  "approval",
+  "execution",
+  "verification",
+] as const;
+
+export type WorkflowKind = "personal_day" | "commercial_bundle" | "content_strategy";
+
+export type ToolPermission =
+  | "catalog:read"
+  | "availability:read"
+  | "tracking:read"
+  | "bundles:quote"
+  | "content:draft"
+  | "requests:create";
+
+export type DataSourceMode = "live" | "demo";
+
+export type ToolInvocation = {
+  id: string;
+  toolId: string;
+  permission: ToolPermission;
+  readOnly: boolean;
+  status: "ok" | "error";
+  durationMs: number;
+  source: DataSourceMode;
+  summary: string;
+  ranAt: string;
+};
+
+export type ExecutionItem = {
+  id: string;
+  serviceId: string;
+  name: string;
+  providerName: string;
+  category: ServiceCategory;
+  marketLabel: string;
+  deliverable: string;
+  owner: string;
+  slot: string;
+  costCents: number;
+  included: boolean;
+};
+
+export type ContentDraft = {
+  id: string;
+  channel: "Instagram Reels" | "LinkedIn" | "Carousel / Shorts";
+  format: string;
+  hook: string;
+  caption: string;
+  collabSuggestion: string;
+  scheduledSlot: string;
+  status: "draft" | "approved" | "rejected";
+};
+
+export type OperationStatus =
+  | "awaiting_approval"
+  | "sandbox_approved"
+  | "queued_live"
+  | "verified"
+  | "blocked"
+  | "cancelled";
+
+export type AuditEntry = {
+  at: string;
+  stage: PipelineStage;
+  actor: "ark_ai" | "user" | "tool";
+  message: string;
+};
+
+export type ServiceOsProposal = {
+  id: string;
+  workflow: WorkflowKind;
+  prompt: string;
+  marketId: MarketId;
+  marketLabel: string;
+  locale: "es" | "en";
+  mode: DataSourceMode;
+  stage: PipelineStage;
+  status: OperationStatus;
+  planSteps: string[];
+  toolTrace: ToolInvocation[];
+  items: ExecutionItem[];
+  marginPct: number;
+  contentDrafts: ContentDraft[];
+  firstProposalMs: number;
+  estimatedCostUsd: number;
+  createdAt: string;
+  updatedAt: string;
+  verificationNote: string | null;
+  audit: AuditEntry[];
+};
+
+export type UserMemoryPrefs = {
+  enabled: boolean;
+  marketId: MarketId;
+  defaultMarginPct: number;
+  recentIntents: string[];
+};
+
+export type PrototypeMetrics = {
+  proposalsGenerated: number;
+  proposalsApproved: number;
+  proposalsCancelled: number;
+  errorsCount: number;
+  avgFirstProposalMs: number;
+  totalEstimatedCostUsd: number;
+  verifiedTasks: number;
+};
