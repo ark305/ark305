@@ -23,6 +23,21 @@ type OriginMode = "pending" | "gps" | "manual";
 
 export type ProviderDirectory = Record<string, { name: string; area: string }>;
 
+function nearestMarket(coords: { latitude: number; longitude: number }): ArkMarket {
+  let best = DEFAULT_DEMO_MARKET;
+  let bestDist = Infinity;
+  for (const m of ARK_MARKETS) {
+    const dLat = m.latitude - coords.latitude;
+    const dLon = m.longitude - coords.longitude;
+    const dist = dLat * dLat + dLon * dLon;
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = m;
+    }
+  }
+  return best;
+}
+
 function bearingRadians(from: { latitude: number; longitude: number }, to: { latitude: number; longitude: number }) {
   const lat1 = (from.latitude * Math.PI) / 180;
   const lat2 = (to.latitude * Math.PI) / 180;
@@ -93,7 +108,10 @@ export function NearbyLive({ locale, providerDirectory = {} }: { locale: Locale;
       if (!arkApiReady || !token) {
         setMode("demo");
         setError(null);
-        const market = selectedMarket ?? DEFAULT_DEMO_MARKET;
+        const market =
+          originMode === "gps" && origin
+            ? nearestMarket(origin)
+            : (selectedMarket ?? DEFAULT_DEMO_MARKET);
         if (!selectedMarket && originMode === "pending") {
           setSelectedMarket(market);
           setOrigin({ latitude: market.latitude, longitude: market.longitude });
