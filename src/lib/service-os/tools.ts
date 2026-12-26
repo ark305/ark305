@@ -69,9 +69,14 @@ const MARKET_KEYWORDS: Record<MarketId, string[]> = {
   "los-angeles": ["los angeles", "beverly hills", "santa monica", "west hollywood", "hollywood"],
 };
 
-function matchesWord(haystack: string, phrase: string): boolean {
+const MARKET_UPPER_CODES: Partial<Record<MarketId, string[]>> = {
+  "washington-dc": ["DC"],
+  "los-angeles": ["LA"],
+};
+
+function matchesWord(haystack: string, phrase: string, caseSensitive = false): boolean {
   const escaped = phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  return new RegExp(`(^|[^a-z0-9])${escaped}([^a-z0-9]|$)`, "i").test(haystack);
+  return new RegExp(`(^|[^a-zA-Z0-9])${escaped}([^a-zA-Z0-9]|$)`, caseSensitive ? "" : "i").test(haystack);
 }
 
 export function serviceMatchesMarket(
@@ -80,9 +85,11 @@ export function serviceMatchesMarket(
   nearbyProviderIds: ReadonlySet<string>,
 ): boolean {
   if (nearbyProviderIds.has(service.providerId)) return true;
-  const hay = `${service.name} ${service.description ?? ""}`.toLowerCase();
+  const raw = `${service.name} ${service.description ?? ""}`;
   const keys = MARKET_KEYWORDS[market.id] ?? [market.label.toLowerCase()];
-  return keys.some((k) => matchesWord(hay, k));
+  if (keys.some((k) => matchesWord(raw, k))) return true;
+  const codes = MARKET_UPPER_CODES[market.id];
+  return codes ? codes.some((code) => matchesWord(raw, code, true)) : false;
 }
 
 export function selectMarketServices(
