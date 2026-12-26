@@ -367,6 +367,12 @@ export function runComposeExecutionItemsTool(
   // CTO Blocker fix: in live mode, NEVER invent hardcoded providers or prices.
   // Only compose items from real ark305-api catalog services matched to this market.
   if (source === "live") {
+    const isCommercialService = (s: ProviderService) =>
+      s.category === "marketing" ||
+      s.category === "content" ||
+      /\b(web|website|crm|gohighlevel|ghl|ads?|campaigns?|campañas?|audiovisual|video|reels?|seo|funnel|growth)\b/i.test(
+        `${s.name} ${s.description ?? ""}`,
+      );
     const picked =
       workflow === "personal_day"
         ? (["transport", "content", "dining"] as const)
@@ -374,7 +380,7 @@ export function runComposeExecutionItemsTool(
             .filter((s): s is ProviderService => Boolean(s))
         : workflow === "content_strategy"
           ? marketServices.filter((s) => s.category === "content").slice(0, 2)
-          : marketServices.slice(0, 4);
+          : marketServices.filter(isCommercialService).slice(0, 4);
 
     items = picked.map((svc, idx) => ({
       id: `live-${idx + 1}-${svc.id}`,
