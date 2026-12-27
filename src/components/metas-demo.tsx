@@ -543,9 +543,13 @@ export function MetasDemo({ locale, viewerScope }: { locale: Locale; viewerScope
 
                 <Link
                   href={`/?view=chat&q=${encodeURIComponent(
-                    es
-                      ? `Ayúdame a avanzar en la meta "${goal.title}". Próxima acción: ${goal.nextAction}`
-                      : `Help me advance the goal "${goal.title}". Next action: ${goal.nextAction}`,
+                    Array.from(
+                      es
+                        ? `Meta "${Array.from(goal.title).slice(0, 80).join("")}": ${goal.nextAction}`
+                        : `Goal "${Array.from(goal.title).slice(0, 80).join("")}": ${goal.nextAction}`,
+                    )
+                      .slice(0, 270)
+                      .join(""),
                   )}`}
                   className="flex h-8 items-center rounded-full bg-white px-3.5 text-xs font-bold text-black hover:opacity-90"
                 >
