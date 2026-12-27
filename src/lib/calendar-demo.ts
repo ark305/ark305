@@ -106,7 +106,7 @@ export function buildSeedEvents(today: Date, locale: Locale): CalEvent[] {
 }
 
 const STORAGE_PREFIX = "ark305.calendar.local_events.v1";
-const MAX_LOCAL_EVENTS = 200;
+export const MAX_LOCAL_EVENTS = 200;
 
 function storageKey(scope?: string | null) {
   return `${STORAGE_PREFIX}:${scope || "guest"}`;
@@ -141,12 +141,13 @@ export function loadLocalEvents(scope?: string | null): CalEvent[] {
   }
 }
 
-export function saveLocalEvents(events: CalEvent[], scope?: string | null): void {
-  if (typeof window === "undefined") return;
+export function saveLocalEvents(events: CalEvent[], scope?: string | null): boolean {
+  if (typeof window === "undefined") return false;
   try {
-    const trimmed = events.filter((e) => e.local).slice(-MAX_LOCAL_EVENTS);
-    window.localStorage.setItem(storageKey(scope), JSON.stringify(trimmed));
+    const locals = events.filter((e) => e.local).slice(0, MAX_LOCAL_EVENTS);
+    window.localStorage.setItem(storageKey(scope), JSON.stringify(locals));
+    return true;
   } catch {
-    // Storage full or unavailable: keep in-memory only.
+    return false;
   }
 }

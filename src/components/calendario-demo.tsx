@@ -12,6 +12,7 @@ import {
   compareEvents,
   fromIsoDate,
   loadLocalEvents,
+  MAX_LOCAL_EVENTS,
   minutesOf,
   saveLocalEvents,
   startOfWeek,
@@ -190,6 +191,14 @@ export function CalendarioDemo({
       setFormError(es ? "La hora de fin debe ser posterior a la de inicio." : "End time must be after start time.");
       return;
     }
+    if (localEvents.length >= MAX_LOCAL_EVENTS) {
+      setFormError(
+        es
+          ? `Límite de ${MAX_LOCAL_EVENTS} eventos DEMO locales alcanzado. Elimina uno para crear otro.`
+          : `Limit of ${MAX_LOCAL_EVENTS} local DEMO events reached. Delete one before creating another.`,
+      );
+      return;
+    }
     const created: CalEvent = {
       id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
       title: title.slice(0, 120),
@@ -201,7 +210,15 @@ export function CalendarioDemo({
       local: true,
     };
     const next = [...localEvents, created];
-    saveLocalEvents(next, viewerScope);
+    const persisted = saveLocalEvents(next, viewerScope);
+    if (!persisted) {
+      setFormError(
+        es
+          ? "No se pudo guardar en localStorage (almacenamiento lleno o bloqueado)."
+          : "Could not save to localStorage (storage full or blocked).",
+      );
+      return;
+    }
     setLocalEvents(next);
     setEnabled((prev) => ({ ...prev, [draftCalendar]: true }));
     setSelectedIso(draftDate);
@@ -212,7 +229,15 @@ export function CalendarioDemo({
 
   const deleteLocalEvent = (id: string) => {
     const next = localEvents.filter((ev) => ev.id !== id);
-    saveLocalEvents(next, viewerScope);
+    const persisted = saveLocalEvents(next, viewerScope);
+    if (!persisted) {
+      show(
+        es
+          ? "No se pudo actualizar localStorage; el evento podría reaparecer al recargar."
+          : "Could not update localStorage; the event could reappear after reload.",
+      );
+      return;
+    }
     setLocalEvents(next);
     setActiveEvent(null);
     show(es ? "Evento DEMO eliminado." : "DEMO event deleted.");
