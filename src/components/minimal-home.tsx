@@ -432,7 +432,11 @@ export function MinimalHome({
     });
   };
 
-  const runIntent = async (text: string, explicitWorkflow?: WorkflowKind, approvedRouteLabel?: string) => {
+  const runIntent = async (
+    text: string,
+    explicitWorkflow?: WorkflowKind,
+    approvedRoute?: { id: AiRouteId; label: string; estimatedCostLabel: string },
+  ) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     abortRef.current?.abort();
@@ -444,19 +448,38 @@ export function MinimalHome({
     setPrompt(trimmed);
     saveChatDraft(trimmed, viewerScope);
     try {
+      const routePrefix = approvedRoute ? `[${approvedRoute.label} · ${approvedRoute.estimatedCostLabel}] ` : "";
+      // Fast-text route returns a concise DEMO text reply without triggering a multi-service bundle plan.
+      if (approvedRoute?.id === "cheap_text") {
+        setProposal(null);
+        const shortContext = trimmed.length > 140 ? `${trimmed.slice(0, 140)}…` : trimmed;
+        const fastReply =
+          locale === "es"
+            ? `${routePrefix}Borrador rápido (DEMO) para "${shortContext}": 1) Confirmar objetivo y responsables, 2) Definir entregable prioritario para hoy, 3) Enviar seguimiento breve al cliente. Si necesitas cotizar proveedores o crear un bundle, cambia la ruta a Razonamiento.`
+            : `${routePrefix}Fast draft (DEMO) for "${shortContext}": 1) Confirm goal and owners, 2) Lock today's priority deliverable, 3) Send a concise client follow-up. Switch route to Reasoning if you want provider quotes or a bundle.`;
+        startStreamReply(fastReply);
+        return;
+      }
+
+      const routeWorkflow: WorkflowKind | undefined =
+        approvedRoute?.id === "gpu_media"
+          ? "content_strategy"
+          : approvedRoute?.id === "code_agent"
+            ? "commercial_bundle"
+            : explicitWorkflow;
+
       const prefs = loadMemoryPrefs(viewerScope) ?? DEFAULT_PREFS;
       const result = await runOrchestration({
         prompt: contextPrompt,
-        workflow: explicitWorkflow,
+        workflow: routeWorkflow,
         marketId: prefs.marketId,
         locale,
-        marginPct: explicitWorkflow === "commercial_bundle" ? 0 : prefs.defaultMarginPct,
+        marginPct: routeWorkflow === "commercial_bundle" ? 0 : prefs.defaultMarginPct,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
       upsertOperation(result, viewerScope);
       setProposal(result);
-      const routePrefix = approvedRouteLabel ? `[${approvedRouteLabel}] ` : "";
       const replySummary =
         locale === "es"
           ? `${routePrefix}Listo — armé un plan en ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} servicios` : `${result.contentDrafts.length} piezas`}). Revísalo, edita lo que quieras y aprueba solo cuando estés listo.`
@@ -738,11 +761,11 @@ export function MinimalHome({
               type="button"
               disabled={running}
               onClick={() =>
-                void runIntent(
-                  pendingRoute.prompt,
-                  pendingRoute.explicitWorkflow,
-                  `${pendingRoute.route.label} · ${pendingRoute.route.estimatedCostLabel}`,
-                )
+                void runIntent(pendingRoute.prompt, pendingRoute.explicitWorkflow, {
+                  id: pendingRoute.route.id,
+                  label: pendingRoute.route.label,
+                  estimatedCostLabel: pendingRoute.route.estimatedCostLabel,
+                })
               }
               className="h-10 grow rounded-full bg-[#c9a24b] text-xs font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-40"
             >
