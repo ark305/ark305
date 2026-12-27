@@ -56,12 +56,12 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang={locale} data-exp={view} className={`${fraunces.variable} ${manrope.variable} antialiased`}>
       <body className="min-h-dvh font-sans">
         <ToastProvider soonMessage={t.common.soon}>
-          <main className="relative mx-auto min-h-dvh w-full max-w-[430px] pb-[calc(124px+env(safe-area-inset-bottom))]">{children}</main>
+          <main className="relative mx-auto min-h-dvh w-full max-w-[430px] pb-[calc(124px+env(safe-area-inset-bottom))] md:max-w-[760px]">{children}</main>
           {!side && <DiagnosisGate locale={locale} />}
           {viewer.userId && <DiagnosisSync fromAccount={diagnosis && "answers" in diagnosis ? sanitize(diagnosis.answers) : null} />}
           <SideFade side={side ?? "personal"} />
           <Suspense fallback={null}>
-            <BottomNav labels={t.nav} avatar={me?.photo ?? null} name={me?.name ?? ""} handle={me?.handle ?? null} side={side ?? "personal"} level={level} />
+            <BottomNav labels={t.nav} locale={locale} avatar={me?.photo ?? null} name={me?.name ?? ""} handle={me?.handle ?? null} side={side ?? "personal"} level={level} />
           </Suspense>
         </ToastProvider>
       </body>
