@@ -426,6 +426,7 @@ export function MinimalHome({
     setPendingRoute({
       ...pendingRoute,
       route: match,
+      manualOverride: true,
       reason:
         locale === "es"
           ? "Ruta seleccionada manualmente antes de ejecutar."
@@ -436,7 +437,7 @@ export function MinimalHome({
   const runIntent = async (
     text: string,
     explicitWorkflow?: WorkflowKind,
-    approvedRoute?: { id: AiRouteId; label: string; estimatedCostLabel: string },
+    approvedRoute?: { id: AiRouteId; label: string; estimatedCostLabel: string; manualOverride?: boolean },
   ) => {
     const trimmed = text.trim();
     if (!trimmed) return;
@@ -463,11 +464,12 @@ export function MinimalHome({
       }
 
       const routeWorkflow: WorkflowKind | undefined =
-        approvedRoute?.id === "gpu_media"
+        explicitWorkflow ??
+        (approvedRoute?.manualOverride && approvedRoute.id === "gpu_media"
           ? "content_strategy"
-          : approvedRoute?.id === "code_agent"
+          : approvedRoute?.manualOverride && approvedRoute.id === "code_agent"
             ? "commercial_bundle"
-            : explicitWorkflow;
+            : undefined);
 
       const prefs = loadMemoryPrefs(viewerScope) ?? DEFAULT_PREFS;
       const result = await runOrchestration({
@@ -768,6 +770,7 @@ export function MinimalHome({
                   id: pendingRoute.route.id,
                   label: pendingRoute.route.label,
                   estimatedCostLabel: pendingRoute.route.estimatedCostLabel,
+                  manualOverride: pendingRoute.manualOverride,
                 })
               }
               className="h-10 grow rounded-full bg-[#c9a24b] text-xs font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-40"

@@ -18,6 +18,7 @@ export type AiRouteDecision = {
   explicitWorkflow?: WorkflowKind;
   route: AiRouteSpec;
   reason: string;
+  manualOverride?: boolean;
 };
 
 export function getAiRoutes(locale: Locale): AiRouteSpec[] {
@@ -119,6 +120,17 @@ export function classifyTaskRoute(
     };
   }
 
+  if (/\b(bundle|paquete|plan|organiza|organize|chef|dinner|cena|suv|driver|chofer|chauffeur|transport|transporte|crm|campaign|campaña|campana|margin|margen|quote|cotiz|proposal|propuesta|book|reserv|schedule|agend|day|día|dia)\b/i.test(q)) {
+    return {
+      prompt,
+      explicitWorkflow,
+      route: byId.strong_reasoning,
+      reason: es
+        ? "Tarea multi-paso con planificación, proveedores y estimación."
+        : "Multi-step task requiring planning, providers, and estimation.",
+    };
+  }
+
   if (/\b(reel|reels|video|audio|voz|voice|shoot|sesión|sesion|foto|photo|audiovisual|carrusel|carousel|content|contenido|linkedin|instagram)\b/i.test(q)) {
     return {
       prompt,
@@ -127,17 +139,6 @@ export function classifyTaskRoute(
       reason: es
         ? "Detectada producción de video, voz o estrategia de contenido."
         : "Detected video, voice, or content production task.",
-    };
-  }
-
-  if (/\b(bundle|paquete|plan|organiza|organize|chef|transport|transporte|crm|campaign|campaña|campana|margin|margen|quote|cotiz|proposal|propuesta|day|día|dia)\b/i.test(q)) {
-    return {
-      prompt,
-      explicitWorkflow,
-      route: byId.strong_reasoning,
-      reason: es
-        ? "Tarea multi-paso con planificación, proveedores y estimación."
-        : "Multi-step task requiring planning, providers, and estimation.",
     };
   }
 
