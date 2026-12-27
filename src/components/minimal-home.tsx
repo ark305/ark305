@@ -384,6 +384,7 @@ export function MinimalHome({
       const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
       if (transcript) {
         setPrompt(transcript);
+        setPendingRoute(null);
         saveChatDraft(transcript, viewerScope);
       }
     };
@@ -634,6 +635,7 @@ export function MinimalHome({
               value={prompt}
               onChange={(e) => {
                 setPrompt(e.target.value);
+                setPendingRoute(null);
                 saveChatDraft(e.target.value, viewerScope);
               }}
               placeholder={listening ? c.voiceListening : c.inputPlaceholder}
