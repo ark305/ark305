@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { PortalesSuiteDemo } from "./portales-suite-demo";
 import { ARK_MARKETS, type MarketId } from "@/lib/ark-api";
 import type { Locale } from "@/lib/locale";
 import {
@@ -102,7 +104,14 @@ const ROLES: { id: WorkspaceRole; label: Record<Locale, string>; hint: Record<Lo
 ];
 
 export function PortalsHub({ locale, viewerScope }: { locale: Locale; viewerScope: string }) {
+  const router = useRouter();
   const es = locale === "es";
+
+  const switchLocale = () => {
+    const next = es ? "en" : "es";
+    document.cookie = `lang=${next}; path=/; max-age=31536000; samesite=lax`;
+    router.refresh();
+  };
   const [config, setConfig] = useState<WorkspaceConfig>(DEFAULT_WORKSPACE);
   const [prefs, setPrefs] = useState<UserMemoryPrefs>(DEFAULT_PREFS);
 
@@ -145,9 +154,18 @@ export function PortalsHub({ locale, viewerScope }: { locale: Locale; viewerScop
   return (
     <div className="flex flex-col gap-6 px-5 pt-7 pb-10">
       <header className="flex flex-col gap-1.5">
-        <Link href="/" className="text-xs font-semibold text-mute">
-          ← {es ? "Volver a ARK AI" : "Back to ARK AI"}
-        </Link>
+        <div className="flex items-center justify-between gap-2">
+          <Link href="/" className="text-xs font-semibold text-mute">
+            ← {es ? "Volver a ARK AI" : "Back to ARK AI"}
+          </Link>
+          <button
+            type="button"
+            onClick={switchLocale}
+            className="rounded-full border border-white/15 px-3 py-1 text-[11px] font-semibold text-cream hover:border-white/35"
+          >
+            {es ? "EN" : "ES"}
+          </button>
+        </div>
         <h1 className="font-display text-[30px] leading-tight font-semibold text-white">
           {es ? "Portales modulares" : "Modular Portals"}
         </h1>
@@ -183,6 +201,9 @@ export function PortalsHub({ locale, viewerScope }: { locale: Locale; viewerScop
           ))}
         </div>
       </section>
+
+      {/* Expanded DEMO Portals Suite */}
+      <PortalesSuiteDemo locale={locale} role={config.role} />
 
       {/* Vertical Packs */}
       <section className="flex flex-col gap-2">
