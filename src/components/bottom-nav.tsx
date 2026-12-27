@@ -8,37 +8,35 @@ import type { Level, Side } from "@/lib/mode";
 type Labels = { label: string; profile: string; home: string; panel: string; discover: string; talent: string; academy: string; ai: string };
 type PillTab = "chat" | "feed" | "calendar" | "goals" | "portals";
 
-function IconChat({ active }: { active: boolean }) {
+function IconChat() {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M12 3l1.9 5.3L19.5 10l-5.6 1.7L12 17l-1.9-5.3L4.5 10l5.6-1.7L12 3Z" />
-      <path d="M5 19.5h14" />
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z" />
     </svg>
   );
 }
 
-function IconFeed({ active }: { active: boolean }) {
+function IconFeed() {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="3" y="3" width="18" height="18" rx="5" />
-      <circle cx="12" cy="12" r="3.8" />
-      <circle cx="17.5" cy="6.5" r="1" fill="currentColor" stroke="none" />
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" aria-hidden>
+      <rect x="4" y="3" width="16" height="18" rx="3" />
+      <path d="M8 8h8M8 12h8M8 16h5" />
     </svg>
   );
 }
 
-function IconCalendar({ active }: { active: boolean }) {
+function IconCalendar() {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="3.5" y="5" width="17" height="15" rx="3" />
-      <path d="M8 3v4M16 3v4M3.5 10h17" />
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="4" y="6" width="16" height="14" rx="2.5" />
+      <path d="M4 10.5h16M8.5 4v4M15.5 4v4" />
     </svg>
   );
 }
 
-function IconGoals({ active }: { active: boolean }) {
+function IconGoals() {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <circle cx="12" cy="12" r="8.5" />
       <circle cx="12" cy="12" r="4.5" />
       <circle cx="12" cy="12" r="1.2" fill="currentColor" stroke="none" />
@@ -46,9 +44,9 @@ function IconGoals({ active }: { active: boolean }) {
   );
 }
 
-function IconPortals({ active }: { active: boolean }) {
+function IconPortals() {
   return (
-    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={active ? 2.1 : 1.75} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <rect x="3.5" y="3.5" width="7" height="7" rx="2" />
       <rect x="13.5" y="3.5" width="7" height="7" rx="2" />
       <rect x="3.5" y="13.5" width="7" height="7" rx="2" />
@@ -57,7 +55,7 @@ function IconPortals({ active }: { active: boolean }) {
   );
 }
 
-// ARK305 floating pill shell nav: Chat · Feed · Calendario/Calendar · Metas/Goals · Portales/Portals.
+// Exact ARK305 MVP navigation: floating pill on mobile, 228px left sidebar on desktop (lg:).
 export function BottomNav({
   labels,
   locale = "es",
@@ -85,19 +83,18 @@ export function BottomNav({
             ? "portals"
             : "chat";
 
-  const items: { id: PillTab; href: string; label: string; icon: (on: boolean) => React.ReactNode }[] = [
-    { id: "chat", href: "/?view=chat", label: "Chat", icon: (on) => <IconChat active={on} /> },
-    { id: "feed", href: "/comunidad", label: "Feed", icon: (on) => <IconFeed active={on} /> },
-    { id: "calendar", href: "/calendario", label: es ? "Calendario" : "Calendar", icon: (on) => <IconCalendar active={on} /> },
-    { id: "goals", href: "/goals", label: es ? "Metas" : "Goals", icon: (on) => <IconGoals active={on} /> },
-    { id: "portals", href: "/portales", label: es ? "Portales" : "Portals", icon: (on) => <IconPortals active={on} /> },
+  const items: { id: PillTab; href: string; label: string; icon: React.ReactNode }[] = [
+    { id: "chat", href: "/?view=chat", label: "Chat", icon: <IconChat /> },
+    { id: "feed", href: "/comunidad", label: "Feed", icon: <IconFeed /> },
+    { id: "calendar", href: "/calendario", label: es ? "Calendario" : "Calendar", icon: <IconCalendar /> },
+    { id: "goals", href: "/goals", label: es ? "Metas" : "Goals", icon: <IconGoals /> },
+    { id: "portals", href: "/portales", label: es ? "Portales" : "Portals", icon: <IconPortals /> },
   ];
 
   return (
     <nav
       aria-label={labels.label}
-      className="fixed inset-x-0 z-40 mx-auto grid h-[64px] w-[min(calc(100%-24px),412px)] grid-cols-5 items-center rounded-full border border-white/14 bg-[#0B0C0E]/94 px-1.5 shadow-[0_18px_48px_-12px_rgb(0_0_0/0.88)] backdrop-blur-xl"
-      style={{ bottom: "calc(16px + env(safe-area-inset-bottom))" }}
+      className="fixed bottom-[calc(14px+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[min(520px,calc(100%-24px))] -translate-x-1/2 gap-0.5 rounded-full border border-[#33333a] bg-[#18181c]/88 p-1.5 shadow-[0_16px_44px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[228px] lg:translate-x-0 lg:flex-col lg:items-stretch lg:gap-1.5 lg:rounded-none lg:border-0 lg:border-r lg:border-[#26262b] lg:bg-[#0d0d0f]/96 lg:px-3.5 lg:pt-[88px] lg:pb-5 lg:shadow-none"
     >
       {items.map((item) => {
         const on = active === item.id;
@@ -107,16 +104,14 @@ export function BottomNav({
             href={item.href}
             aria-label={item.label}
             aria-current={on ? "page" : undefined}
-            className={`flex h-[50px] flex-col items-center justify-center gap-0.5 rounded-full px-1 transition-colors ${
+            className={`flex min-h-[54px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full px-0.5 py-1.5 text-[10.5px] font-semibold transition-colors lg:min-h-[52px] lg:flex-none lg:flex-row lg:justify-start lg:gap-3 lg:rounded-[14px] lg:px-4 lg:text-[15px] ${
               on
-                ? "border border-[#c9a24b]/40 bg-[#c9a24b]/14 text-[#c9a24b]"
-                : "text-white/55 hover:bg-white/[0.06] hover:text-white"
+                ? "bg-white text-[#050505]"
+                : "text-[#a7a7ad] hover:bg-[#1b1b1f] hover:text-[#f5f5f2]"
             }`}
           >
-            {item.icon(on)}
-            <span className="max-w-full truncate text-[10px] leading-none font-semibold tracking-[-0.01em]">
-              {item.label}
-            </span>
+            <span className="shrink-0">{item.icon}</span>
+            <span className="max-w-full truncate leading-none">{item.label}</span>
           </Link>
         );
       })}

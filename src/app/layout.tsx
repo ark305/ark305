@@ -42,7 +42,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#08090B",
+  themeColor: "#050505",
   viewportFit: "cover",
 };
 
@@ -54,9 +54,11 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
 
   return (
     <html lang={locale} data-exp={view} className={`${fraunces.variable} ${manrope.variable} antialiased`}>
-      <body className="min-h-dvh font-sans">
+      <body className="min-h-dvh bg-[#050505] font-sans text-[#f5f5f2]">
         <ToastProvider soonMessage={t.common.soon}>
-          <main className="relative mx-auto min-h-dvh w-full max-w-[430px] pb-[calc(124px+env(safe-area-inset-bottom))] md:max-w-[760px]">{children}</main>
+          <div className="min-h-dvh lg:pl-[228px]">
+            <main className="relative mx-auto min-h-dvh w-full max-w-[780px] pb-[calc(104px+env(safe-area-inset-bottom))] lg:max-w-[1180px] lg:pb-8">{children}</main>
+          </div>
           {!side && <DiagnosisGate locale={locale} />}
           {viewer.userId && <DiagnosisSync fromAccount={diagnosis && "answers" in diagnosis ? sanitize(diagnosis.answers) : null} />}
           <SideFade side={side ?? "personal"} />

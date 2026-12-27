@@ -28,12 +28,22 @@
 }
 
 :root {
-  /* Personal ("Vive Miami"): turquesa, títulos con serifa. */
+  /* Exact ARK305 MVP tokens from ark305-chat.html */
+  --ark-bg: #050505;
+  --ark-panel: #111113;
+  --ark-panel2: #17171a;
+  --ark-line: #26262b;
+  --ark-line2: #33333a;
+  --ark-text: #f5f5f2;
+  --ark-muted: #a7a7ad;
+  --ark-faint: #73737b;
+  --ark-green: #3ddc84;
+  --ark-teal: #12836f;
   --accent: #7fc2b7;
   --accent-soft: #bfe3dc;
   --accent-hi: #cdeee7;
   --accent-lo: #4f9a8e;
-  --display-font: var(--font-fraunces), Georgia, serif;
+  --display-font: Georgia, "Times New Roman", serif;
 }
 
 /* Business ("Construye en Miami"): dorado, títulos rectos y firmes. */
@@ -42,21 +52,17 @@
   --accent-soft: #ebd3a0;
   --accent-hi: #f3dba6;
   --accent-lo: #b48746;
-  --display-font: var(--font-manrope), "Helvetica Neue", sans-serif;
-}
-[data-exp="business"] .font-display {
-  font-weight: 800;
-  letter-spacing: -0.025em;
+  --display-font: Georgia, "Times New Roman", serif;
 }
 
 html {
-  background: var(--color-ink);
+  background: var(--ark-bg);
   color-scheme: dark;
 }
 
 body {
-  background: var(--color-ink);
-  color: var(--color-cream);
+  background: var(--ark-bg);
+  color: var(--ark-text);
   -webkit-tap-highlight-color: transparent;
 }
 
