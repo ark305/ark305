@@ -177,7 +177,7 @@ export function TeamInboxDemo({
   const [sortBy, setSortBy] = useState<InboxSort>("recent");
   const [selectedId, setSelectedId] = useState<string>("demo-th-1");
   const [mobileDetailOpen, setMobileDetailOpen] = useState(false);
-  const [replyDraft, setReplyDraft] = useState("");
+  const [replyDrafts, setReplyDrafts] = useState<Record<string, string>>({});
 
   const totalUnread = useMemo(() => threads.reduce((sum, t) => sum + t.unread, 0), [threads]);
 
@@ -217,12 +217,15 @@ export function TeamInboxDemo({
     setThreads((prev) => prev.map((t) => (t.id === id ? { ...t, starred: !t.starred } : t)));
   };
 
+  const activeReplyDraft = activeThread ? (replyDrafts[activeThread.id] ?? "") : "";
+
   const sendDemoReply = () => {
-    const text = replyDraft.trim();
+    const text = activeReplyDraft.trim();
     if (!text || !activeThread) return;
+    const threadId = activeThread.id;
     setThreads((prev) =>
       prev.map((t) =>
-        t.id === activeThread.id
+        t.id === threadId
           ? {
               ...t,
               updatedAtOrder: Math.max(...prev.map((x) => x.updatedAtOrder)) + 1,
@@ -240,7 +243,7 @@ export function TeamInboxDemo({
           : t,
       ),
     );
-    setReplyDraft("");
+    setReplyDrafts((prev) => ({ ...prev, [threadId]: "" }));
     show(es ? "Respuesta guardada solo en DEMO (no enviada)." : "Reply saved in DEMO only (not sent externally).");
   };
 
@@ -459,15 +462,18 @@ export function TeamInboxDemo({
               >
                 <input
                   type="text"
-                  value={replyDraft}
-                  onChange={(e) => setReplyDraft(e.target.value)}
+                  value={activeReplyDraft}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setReplyDrafts((prev) => ({ ...prev, [activeThread.id]: val }));
+                  }}
                   placeholder={es ? "Responder (solo DEMO local)…" : "Reply (local DEMO only)…"}
                   aria-label={es ? "Respuesta DEMO" : "DEMO reply"}
                   className="h-10 min-w-0 grow rounded-full border border-white/14 bg-white/[0.04] px-3.5 text-[16px] text-white placeholder:text-mute outline-none focus:border-white/35"
                 />
                 <button
                   type="submit"
-                  disabled={!replyDraft.trim()}
+                  disabled={!activeReplyDraft.trim()}
                   className="h-10 shrink-0 rounded-full bg-white px-4 text-xs font-semibold text-black disabled:opacity-35"
                 >
                   {es ? "Enviar" : "Send"}
