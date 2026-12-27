@@ -524,11 +524,16 @@ export function MinimalHome({
   const isChatting = Boolean(proposal || pendingRoute || streamedReply);
 
   const handleNewChat = () => {
+    if (proposal && proposal.status === "awaiting_approval") {
+      const cancelled = cancelProposal(proposal);
+      upsertOperation(cancelled, viewerScope);
+    }
+    saveChatDraft("", viewerScope);
+    clearAttachment();
     setProposal(null);
     setPendingRoute(null);
     setStreamedReply("");
     setPrompt("");
-    setAttachment(null);
   };
 
   return (
@@ -614,7 +619,6 @@ export function MinimalHome({
 
       <div className={chatTab === "inbox" ? "flex flex-1 flex-col" : "hidden"}>
         <TeamInboxDemo
-          key={locale}
           locale={locale}
           onUnreadChange={setInboxUnread}
           onRouteToArk={(threadPrompt) => {
@@ -738,24 +742,22 @@ export function MinimalHome({
           )}
 
           {!isChatting && (
-            <>
-              <p className="text-center text-[11.5px] text-[#73737b]">
-                {locale === "es"
-                  ? "La memoria está apagada por defecto. Nada se envía ni se cobra en esta demo."
-                  : "Memory is off by default. Nothing is dispatched or charged in this demo."}
-              </p>
-              <button
-                type="button"
-                onClick={handleWhatsApp}
-                className="flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-white px-5 text-[16px] font-semibold tracking-[-0.01em] text-[#050505] transition-opacity hover:opacity-90 active:opacity-80"
-              >
-                <svg viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden>
-                  <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.3Z" />
-                </svg>
-                <span>{c.whatsappCta}</span>
-              </button>
-            </>
+            <p className="text-center text-[11.5px] text-[#73737b]">
+              {locale === "es"
+                ? "La memoria está apagada por defecto. Nada se envía ni se cobra en esta demo."
+                : "Memory is off by default. Nothing is dispatched or charged in this demo."}
+            </p>
           )}
+          <button
+            type="button"
+            onClick={handleWhatsApp}
+            className="flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-white px-5 text-[16px] font-semibold tracking-[-0.01em] text-[#050505] transition-opacity hover:opacity-90 active:opacity-80"
+          >
+            <svg viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden>
+              <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.3Z" />
+            </svg>
+            <span>{c.whatsappCta}</span>
+          </button>
         </form>
       </section>
 

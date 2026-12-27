@@ -383,6 +383,7 @@ export function TeamInboxDemo({
         c.company.toLowerCase().includes(q) ||
         c.email.toLowerCase().includes(q) ||
         c.phone.toLowerCase().includes(q) ||
+        c.handle.toLowerCase().includes(q) ||
         c.tags.some((t) => t.toLowerCase().includes(q)) ||
         c.msgs.some((m) => m.text.toLowerCase().includes(q))
       );
@@ -787,8 +788,8 @@ export function TeamInboxDemo({
                   const summary = activeConv.msgs.map((m) => `${m.from === "them" ? activeConv.name : "Team"}: ${m.text}`).join(" | ");
                   onRouteToArk(
                     es
-                      ? `Responde y arma plan para ${activeConv.name} (${activeConv.company}) en ${CHANNEL_META[activeConv.channel].label}: ${summary}`
-                      : `Reply and build a plan for ${activeConv.name} (${activeConv.company}) on ${CHANNEL_META[activeConv.channel].label}: ${summary}`,
+                      ? `Responde y arma plan para ${activeConv.name} (${activeConv.company}) desde la bandeja: ${summary}`
+                      : `Reply and build a plan for ${activeConv.name} (${activeConv.company}) from inbox: ${summary}`,
                   );
                 }}
                 className="shrink-0 rounded-full bg-white px-3 py-1.5 text-[12px] font-extrabold text-[#050505]"
