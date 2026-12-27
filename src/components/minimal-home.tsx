@@ -591,14 +591,15 @@ export function MinimalHome({
         </div>
       </header>
 
-      {chatTab === "inbox" ? (
+      <div className={chatTab === "inbox" ? "block" : "hidden"}>
         <TeamInboxDemo
           key={locale}
           locale={locale}
           onRouteToArk={(threadPrompt) => requestRouteApproval(threadPrompt)}
         />
-      ) : (
-        <>
+      </div>
+
+      <div className={chatTab === "ark" ? "flex flex-col gap-12" : "hidden"}>
       {/* Hero: Generous breathing room, one headline, one input, one WhatsApp CTA */}
       <section className="flex flex-col gap-6 pt-2">
         <h1 className="font-display text-[38px] leading-[1.04] font-semibold tracking-[-0.03em] text-white md:text-[46px]">
@@ -1046,8 +1047,7 @@ export function MinimalHome({
           ))}
         </div>
       </section>
-        </>
-      )}
+      </div>
     </div>
   );
 }
