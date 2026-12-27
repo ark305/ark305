@@ -77,6 +77,7 @@ function buildInitialPosts(locale: Locale, home: Post["exp"]): TimelinePost[] {
     else if (isNearby) reason = "nearby";
 
     const item = post.service ? getItem(post.service) : undefined;
+    const itemEntry = item ? defaultEntry(item.id) : undefined;
     return {
       score: leadWeight + moneyWeight + nearbyWeight + responseWeight + expBoost,
       idx,
@@ -93,9 +94,10 @@ function buildInitialPosts(locale: Locale, home: Post["exp"]): TimelinePost[] {
         reposts: Math.max(2, Math.round(post.likes / 14)),
         views: `${(Math.max(12, post.likes) / 10).toFixed(1)}K`,
         serviceId: post.service,
-        serviceLabel: item
-          ? `${item.name[locale]} · DEMO ${formatPrice(item.price, locale)}`
-          : undefined,
+        serviceLabel:
+          item && itemEntry
+            ? `${item.name[locale]} · DEMO ${formatPrice(item.price * itemEntry.qty, locale)}`
+            : undefined,
         cta: post.cta,
         topic: post.topic,
         reason,
@@ -735,7 +737,7 @@ export function Feed({
                 ? allPosts.filter((p) => p.isReel)
                 : profileTab === "tagged"
                   ? allPosts.filter((p) => p.authorHandle === "ark305" || /ark|305/i.test(p.caption))
-                  : [...customPosts, ...allPosts.filter((p) => p.authorHandle === "ark305")];
+                  : customPosts;
           if (tabPosts.length === 0) {
             return (
               <div className="rounded-[18px] border border-dashed border-[#33333a] p-6 text-center text-sm text-[#a7a7ad]">
