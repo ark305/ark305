@@ -464,12 +464,11 @@ export function MinimalHome({
       }
 
       const routeWorkflow: WorkflowKind | undefined =
-        explicitWorkflow ??
-        (approvedRoute?.manualOverride && approvedRoute.id === "gpu_media"
+        approvedRoute?.id === "gpu_media"
           ? "content_strategy"
-          : approvedRoute?.manualOverride && approvedRoute.id === "code_agent"
+          : approvedRoute?.id === "code_agent"
             ? "commercial_bundle"
-            : undefined);
+            : explicitWorkflow;
 
       const prefs = loadMemoryPrefs(viewerScope) ?? DEFAULT_PREFS;
       const result = await runOrchestration({
