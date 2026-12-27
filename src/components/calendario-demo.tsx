@@ -69,7 +69,8 @@ export function CalendarioDemo({
   const router = useRouter();
   const { show } = useToast();
 
-  const todayDate = useMemo(() => fromIsoDate(initialDateIso), [initialDateIso]);
+  const [todayIso, setTodayIso] = useState<string>(initialDateIso);
+  const todayDate = useMemo(() => fromIsoDate(todayIso), [todayIso]);
   const [view, setView] = useState<CalendarView>("month");
   const [cursorIso, setCursorIso] = useState<string>(initialDateIso);
   const [selectedIso, setSelectedIso] = useState<string>(initialDateIso);
@@ -96,6 +97,13 @@ export function CalendarioDemo({
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
+      const clientToday = toIsoDate(new Date());
+      if (clientToday !== initialDateIso) {
+        setTodayIso(clientToday);
+        setCursorIso((prev) => (prev === initialDateIso ? clientToday : prev));
+        setSelectedIso((prev) => (prev === initialDateIso ? clientToday : prev));
+        setDraftDate((prev) => (prev === initialDateIso ? clientToday : prev));
+      }
       setLocalEvents(loadLocalEvents(viewerScope));
     });
     const onStorage = () => {
@@ -106,7 +114,7 @@ export function CalendarioDemo({
       active = false;
       window.removeEventListener("storage", onStorage);
     };
-  }, [viewerScope]);
+  }, [viewerScope, initialDateIso]);
 
   const seedEvents = useMemo(() => buildSeedEvents(todayDate, locale), [todayDate, locale]);
   const allEvents = useMemo(() => [...seedEvents, ...localEvents].sort(compareEvents), [seedEvents, localEvents]);
@@ -161,8 +169,10 @@ export function CalendarioDemo({
   };
 
   const jumpToday = () => {
-    setCursorIso(initialDateIso);
-    setSelectedIso(initialDateIso);
+    const nowIso = toIsoDate(new Date());
+    setTodayIso(nowIso);
+    setCursorIso(nowIso);
+    setSelectedIso(nowIso);
   };
 
   const openCreateModal = (dateIso = selectedIso) => {
@@ -451,7 +461,7 @@ export function CalendarioDemo({
             <div className="grid grid-cols-7">
               {monthCells.map((cell) => {
                 const dayEvents = eventsByDate.get(cell.iso) ?? [];
-                const isToday = cell.iso === initialDateIso;
+                const isToday = cell.iso === todayIso;
                 const isSelected = cell.iso === selectedIso;
                 return (
                   <button
@@ -554,7 +564,7 @@ export function CalendarioDemo({
         <section className="grid grid-cols-1 gap-2.5 md:grid-cols-7">
           {weekDays.map((wd) => {
             const list = eventsByDate.get(wd.iso) ?? [];
-            const isToday = wd.iso === initialDateIso;
+            const isToday = wd.iso === todayIso;
             return (
               <div
                 key={wd.iso}
