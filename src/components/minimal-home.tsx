@@ -7,6 +7,12 @@ import { arkApiReady, formatCents, getAccessToken } from "@/lib/ark-api";
 import type { Locale } from "@/lib/locale";
 import { savePref } from "@/lib/prefs";
 import {
+  classifyTaskRoute,
+  getAiRoutes,
+  type AiRouteDecision,
+  type AiRouteId,
+} from "@/lib/service-os/ai-router";
+import {
   approveProposal,
   calculateProposalTotals,
   cancelProposal,
@@ -23,6 +29,7 @@ import {
   upsertOperation,
 } from "@/lib/service-os/store";
 import type { ContentDraft, ServiceOsProposal, WorkflowKind } from "@/lib/service-os/types";
+import { TeamInboxDemo } from "./team-inbox-demo";
 import { useToast } from "./toast";
 
 const RAW_WHATSAPP = (process.env.NEXT_PUBLIC_ARK_WHATSAPP_NUMBER ?? "").replace(/\D/g, "");
@@ -254,8 +261,10 @@ export function MinimalHome({
   const router = useRouter();
   const { show } = useToast();
 
+  const [chatTab, setChatTab] = useState<"ark" | "inbox">("ark");
   const [prompt, setPrompt] = useState(initialPrompt);
   const [running, setRunning] = useState(false);
+  const [pendingRoute, setPendingRoute] = useState<AiRouteDecision | null>(null);
   const [proposal, setProposal] = useState<ServiceOsProposal | null>(null);
   const [hasLiveSession, setHasLiveSession] = useState(false);
   const [streamedReply, setStreamedReply] = useState("");
@@ -375,6 +384,7 @@ export function MinimalHome({
       const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
       if (transcript) {
         setPrompt(transcript);
+        setPendingRoute(null);
         saveChatDraft(transcript, viewerScope);
       }
     };
@@ -399,21 +409,71 @@ export function MinimalHome({
     router.refresh();
   };
 
-  const runIntent = async (text: string, explicitWorkflow?: WorkflowKind) => {
+  const requestRouteApproval = (text: string, explicitWorkflow?: WorkflowKind) => {
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    setChatTab("ark");
+    setPrompt(trimmed);
+    saveChatDraft(trimmed, viewerScope);
+    const decision = classifyTaskRoute(trimmed, locale, explicitWorkflow);
+    setPendingRoute(decision);
+  };
+
+  const overrideRoute = (routeId: AiRouteId) => {
+    if (!pendingRoute) return;
+    const match = getAiRoutes(locale).find((r) => r.id === routeId);
+    if (!match) return;
+    setPendingRoute({
+      ...pendingRoute,
+      route: match,
+      manualOverride: true,
+      reason:
+        locale === "es"
+          ? "Ruta seleccionada manualmente antes de ejecutar."
+          : "Route manually selected prior to execution.",
+    });
+  };
+
+  const runIntent = async (
+    text: string,
+    explicitWorkflow?: WorkflowKind,
+    approvedRoute?: { id: AiRouteId; label: string; estimatedCostLabel: string; manualOverride?: boolean },
+  ) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     abortRef.current?.abort();
     const controller = new AbortController();
     abortRef.current = controller;
     const contextPrompt = attachment ? `${trimmed} [${attachment.name}]` : trimmed;
+    setPendingRoute(null);
     setRunning(true);
     setPrompt(trimmed);
     saveChatDraft(trimmed, viewerScope);
     try {
+      const routePrefix = approvedRoute ? `[${approvedRoute.label} · ${approvedRoute.estimatedCostLabel}] ` : "";
+      // Fast-text route returns a concise DEMO text reply without triggering a multi-service bundle plan.
+      if (approvedRoute?.id === "cheap_text") {
+        setProposal(null);
+        const shortContext = trimmed.length > 140 ? `${trimmed.slice(0, 140)}…` : trimmed;
+        const fastReply =
+          locale === "es"
+            ? `${routePrefix}Borrador rápido (DEMO) para "${shortContext}": 1) Confirmar objetivo y responsables, 2) Definir entregable prioritario para hoy, 3) Enviar seguimiento breve al cliente. Si necesitas cotizar proveedores o crear un bundle, cambia la ruta a Razonamiento.`
+            : `${routePrefix}Fast draft (DEMO) for "${shortContext}": 1) Confirm goal and owners, 2) Lock today's priority deliverable, 3) Send a concise client follow-up. Switch route to Reasoning if you want provider quotes or a bundle.`;
+        startStreamReply(fastReply);
+        return;
+      }
+
+      const routeWorkflow: WorkflowKind | undefined =
+        approvedRoute?.id === "gpu_media"
+          ? "content_strategy"
+          : approvedRoute?.id === "code_agent"
+            ? "commercial_bundle"
+            : explicitWorkflow;
+
       const prefs = loadMemoryPrefs(viewerScope) ?? DEFAULT_PREFS;
       const result = await runOrchestration({
         prompt: contextPrompt,
-        workflow: explicitWorkflow,
+        workflow: routeWorkflow,
         marketId: prefs.marketId,
         locale,
         marginPct: explicitWorkflow === "commercial_bundle" ? 0 : prefs.defaultMarginPct,
@@ -424,8 +484,8 @@ export function MinimalHome({
       setProposal(result);
       const replySummary =
         locale === "es"
-          ? `Listo — armé un plan en ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} servicios` : `${result.contentDrafts.length} piezas`}). Revísalo, edita lo que quieras y aprueba solo cuando estés listo.`
-          : `Ready — I built a plan in ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} services` : `${result.contentDrafts.length} drafts`}). Review, edit anything, and approve only when ready.`;
+          ? `${routePrefix}Listo — armé un plan en ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} servicios` : `${result.contentDrafts.length} piezas`}). Revísalo, edita lo que quieras y aprueba solo cuando estés listo.`
+          : `${routePrefix}Ready — I built a plan in ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} services` : `${result.contentDrafts.length} drafts`}). Review, edit anything, and approve only when ready.`;
       startStreamReply(replySummary);
     } finally {
       if (!controller.signal.aborted) setRunning(false);
@@ -463,52 +523,94 @@ export function MinimalHome({
   return (
     <div className="flex min-h-[calc(100dvh-124px)] flex-col justify-between gap-12 px-5 pt-7 pb-10">
       {/* Quiet Top Bar: Wordmark + Honest Mode Pill + ES/EN */}
-      <header className="flex items-center justify-between">
-        <div className="flex items-center gap-2.5">
-          <span className="font-display text-[17px] font-semibold tracking-[-0.02em] text-white">ARK305</span>
-          <span
-            className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
-              isLive ? "bg-teal/15 text-teal" : "border border-white/12 bg-white/[0.03] text-mute"
-            }`}
-          >
-            {isLive ? c.liveBadge : c.demoBadge}
-          </span>
+      <header className="flex flex-col gap-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <span className="font-display text-[17px] font-semibold tracking-[-0.02em] text-white">ARK305</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
+                isLive ? "bg-teal/15 text-teal" : "border border-[#c9a24b]/40 bg-[#c9a24b]/10 text-[#c9a24b]"
+              }`}
+            >
+              {isLive ? c.liveBadge : c.demoBadge}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-0.5 text-[11px] font-semibold">
+            <button
+              type="button"
+              onClick={() => switchLocale("es")}
+              aria-pressed={locale === "es"}
+              className={`rounded-full px-2.5 py-1 transition-colors ${
+                locale === "es" ? "bg-white text-ink" : "text-mute"
+              }`}
+            >
+              ES
+            </button>
+            <button
+              type="button"
+              onClick={() => switchLocale("en")}
+              aria-pressed={locale === "en"}
+              className={`rounded-full px-2.5 py-1 transition-colors ${
+                locale === "en" ? "bg-white text-ink" : "text-mute"
+              }`}
+            >
+              EN
+            </button>
+          </div>
         </div>
 
-        <div className="flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-0.5 text-[11px] font-semibold">
+        {/* Chat mode switch: Ask ARK vs Team Inbox DEMO */}
+        <div className="grid grid-cols-2 gap-1 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
           <button
             type="button"
-            onClick={() => switchLocale("es")}
-            aria-pressed={locale === "es"}
-            className={`rounded-full px-2.5 py-1 transition-colors ${
-              locale === "es" ? "bg-white text-ink" : "text-mute"
+            onClick={() => setChatTab("ark")}
+            aria-pressed={chatTab === "ark"}
+            className={`h-9 rounded-full transition-colors ${
+              chatTab === "ark" ? "bg-white text-black" : "text-mute hover:text-white"
             }`}
           >
-            ES
+            Ask ARK
           </button>
           <button
             type="button"
-            onClick={() => switchLocale("en")}
-            aria-pressed={locale === "en"}
-            className={`rounded-full px-2.5 py-1 transition-colors ${
-              locale === "en" ? "bg-white text-ink" : "text-mute"
+            onClick={() => setChatTab("inbox")}
+            aria-pressed={chatTab === "inbox"}
+            className={`flex h-9 items-center justify-center gap-1.5 rounded-full transition-colors ${
+              chatTab === "inbox" ? "bg-white text-black" : "text-mute hover:text-white"
             }`}
           >
-            EN
+            <span>Team Inbox</span>
+            <span
+              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase ${
+                chatTab === "inbox" ? "bg-black/15 text-black" : "bg-[#c9a24b]/20 text-[#c9a24b]"
+              }`}
+            >
+              DEMO
+            </span>
           </button>
         </div>
       </header>
 
+      <div className={chatTab === "inbox" ? "block" : "hidden"}>
+        <TeamInboxDemo
+          key={locale}
+          locale={locale}
+          onRouteToArk={(threadPrompt) => requestRouteApproval(threadPrompt)}
+        />
+      </div>
+
+      <div className={chatTab === "ark" ? "flex flex-col gap-12" : "hidden"}>
       {/* Hero: Generous breathing room, one headline, one input, one WhatsApp CTA */}
-      <section className="flex flex-col gap-6 pt-4">
-        <h1 className="font-display text-[40px] leading-[1.04] font-semibold tracking-[-0.03em] text-white">
+      <section className="flex flex-col gap-6 pt-2">
+        <h1 className="font-display text-[38px] leading-[1.04] font-semibold tracking-[-0.03em] text-white md:text-[46px]">
           {c.headline}
         </h1>
 
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            void runIntent(prompt);
+            requestRouteApproval(prompt);
           }}
           className="flex flex-col gap-3"
         >
@@ -535,11 +637,12 @@ export function MinimalHome({
               value={prompt}
               onChange={(e) => {
                 setPrompt(e.target.value);
+                setPendingRoute(null);
                 saveChatDraft(e.target.value, viewerScope);
               }}
               placeholder={listening ? c.voiceListening : c.inputPlaceholder}
               aria-label={c.inputPlaceholder}
-              className="h-10 min-w-0 grow bg-transparent text-[15px] text-white placeholder:text-mute outline-none"
+              className="h-10 min-w-0 grow bg-transparent text-[16px] text-white placeholder:text-mute outline-none"
             />
             <button
               type="button"
@@ -601,6 +704,89 @@ export function MinimalHome({
         </form>
       </section>
 
+      {/* AI Router: route + estimated DEMO cost + explicit approval BEFORE execute */}
+      {pendingRoute && (
+        <section
+          aria-label={locale === "es" ? "Aprobación de AI Router" : "AI Router approval"}
+          className="flex flex-col gap-4 rounded-[24px] border border-[#c9a24b]/40 bg-[#c9a24b]/[0.06] p-5"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="rounded-full bg-[#c9a24b]/20 px-2.5 py-0.5 text-[10px] font-bold tracking-wider text-[#c9a24b] uppercase">
+                AI Router · DEMO
+              </span>
+              <span className="text-xs font-semibold text-white">{pendingRoute.route.tier}</span>
+            </div>
+            <span className="rounded-full border border-[#c9a24b]/35 bg-black/30 px-2.5 py-0.5 text-[11px] font-semibold text-[#c9a24b] tabular-nums">
+              {pendingRoute.route.estimatedCostLabel} · {pendingRoute.route.estimatedLatency}
+            </span>
+          </div>
+
+          <p className="text-[13px] leading-relaxed text-cream">{pendingRoute.reason}</p>
+
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label={locale === "es" ? "Cambiar ruta" : "Change route"}>
+            {getAiRoutes(locale).map((r) => {
+              const selected = r.id === pendingRoute.route.id;
+              return (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => overrideRoute(r.id)}
+                  aria-pressed={selected}
+                  className={`rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors ${
+                    selected
+                      ? "bg-[#c9a24b] text-black"
+                      : "border border-white/14 bg-white/[0.03] text-mute hover:text-white"
+                  }`}
+                >
+                  {r.label} ({r.estimatedCostLabel.replace("DEMO est. ", "")})
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-mute">
+            <span>{locale === "es" ? "Herramientas:" : "Tools:"}</span>
+            {pendingRoute.route.tools.map((tool) => (
+              <span key={tool} className="rounded-full border border-white/12 bg-white/[0.03] px-2 py-0.5 text-cream">
+                {tool}
+              </span>
+            ))}
+          </div>
+
+          <p className="text-[11px] text-mute">
+            {locale === "es"
+              ? "Nada se ejecuta hasta que apruebes esta ruta y su costo estimado DEMO."
+              : "Nothing executes until you approve this route and its DEMO estimated cost."}
+          </p>
+
+          <div className="flex gap-2">
+            <button
+              type="button"
+              disabled={running}
+              onClick={() =>
+                void runIntent(pendingRoute.prompt, pendingRoute.explicitWorkflow, {
+                  id: pendingRoute.route.id,
+                  label: pendingRoute.route.label,
+                  estimatedCostLabel: pendingRoute.route.estimatedCostLabel,
+                  manualOverride: pendingRoute.manualOverride,
+                })
+              }
+              className="h-10 grow rounded-full bg-[#c9a24b] text-xs font-bold text-black transition-opacity hover:opacity-90 disabled:opacity-40"
+            >
+              {locale === "es" ? "Aprobar ruta y ejecutar" : "Approve route & execute"}
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingRoute(null)}
+              className="h-10 rounded-full border border-white/15 px-4 text-xs font-semibold text-mute hover:text-white"
+            >
+              {c.cancelBtn}
+            </button>
+          </div>
+        </section>
+      )}
+
       {/* Streamed ARK AI reply + tappable quick options */}
       {streamedReply && (
         <div className="flex flex-col gap-2.5">
@@ -613,7 +799,7 @@ export function MinimalHome({
                 key={opt.label}
                 type="button"
                 disabled={running}
-                onClick={() => void runIntent(opt.prompt, opt.workflow)}
+                onClick={() => requestRouteApproval(opt.prompt, opt.workflow)}
                 className="rounded-full border border-white/12 bg-white/[0.03] px-3 py-1.5 text-[11px] font-medium text-cream transition-colors hover:border-white/30 hover:text-white disabled:opacity-50"
               >
                 {opt.label}
@@ -709,7 +895,7 @@ export function MinimalHome({
                           ),
                         }))
                       }
-                      className="rounded-[10px] border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs font-medium text-white outline-none focus:border-white/30"
+                      className="rounded-[10px] border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[16px] font-medium text-white outline-none focus:border-white/30"
                     />
                   </label>
                   <label className="flex flex-col gap-1 text-[10px] text-mute">
@@ -726,7 +912,7 @@ export function MinimalHome({
                           ),
                         }))
                       }
-                      className="resize-none rounded-[10px] border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-xs text-cream outline-none focus:border-white/30"
+                      className="resize-none rounded-[10px] border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[16px] text-cream outline-none focus:border-white/30"
                     />
                   </label>
                   <div className="flex gap-2">
@@ -843,19 +1029,19 @@ export function MinimalHome({
             </Link>
           </div>
         </div>
-        <div className="flex flex-col gap-3">
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
           {c.packages.map((pkg) => (
             <button
               key={pkg.workflow}
               type="button"
               disabled={running}
-              onClick={() => void runIntent(pkg.prompt, pkg.workflow)}
-              className="flex flex-col gap-1.5 rounded-[20px] border border-white/10 bg-white/[0.025] p-5 text-left transition-colors hover:border-white/25 hover:bg-white/[0.04] disabled:opacity-60"
+              onClick={() => requestRouteApproval(pkg.prompt, pkg.workflow)}
+              className="flex flex-col gap-1.5 rounded-[20px] border border-white/10 bg-white/[0.025] p-5 text-left transition-colors hover:border-[#c9a24b]/40 hover:bg-white/[0.04] disabled:opacity-60"
             >
               <div className="flex items-baseline justify-between gap-3">
                 <span className="text-[16px] font-semibold tracking-[-0.01em] text-white">{pkg.name}</span>
-                <span className="shrink-0 text-[15px] font-semibold text-white tabular-nums">
-                  {livePricingActive ? c.liveQuoteLabel : formatCents(pkg.priceCents, "USD", locale)}
+                <span className="shrink-0 text-[13px] font-semibold text-[#c9a24b] tabular-nums">
+                  {livePricingActive ? c.liveQuoteLabel : `DEMO · ${formatCents(pkg.priceCents, "USD", locale)}`}
                 </span>
               </div>
               <p className="text-[13px] leading-relaxed text-mute">{pkg.summary}</p>
@@ -863,6 +1049,7 @@ export function MinimalHome({
           ))}
         </div>
       </section>
+      </div>
     </div>
   );
 }
