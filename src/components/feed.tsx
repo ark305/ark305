@@ -2,6 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { defaultEntry, getItem } from "@/lib/catalog";
 import { day } from "@/lib/day-store";
@@ -9,6 +10,7 @@ import { dict } from "@/lib/dict";
 import type { Locale } from "@/lib/locale";
 import { FOLLOWING, formatCount, formatPrice, getProfile, posts, profiles, type Post } from "@/lib/mock-data";
 import { LEVEL_COLOR, type Level, type Side } from "@/lib/mode";
+import { savePref } from "@/lib/prefs";
 import { taste, useTaste } from "@/lib/taste";
 import { IconArrow, IconBookmark, IconChevron, IconComment, IconCrown, IconDots, IconHeart, IconPeople, IconPlay, IconPlus, IconShare, IconSparkle } from "./icons";
 import { NextStep } from "./next-step";
@@ -16,21 +18,56 @@ import { Photo } from "./photo";
 import { SidePill } from "./side-switch";
 import { useToast } from "./toast";
 
-type Tab = "forYou" | "following" | "near";
+type Tab = "forYou" | "following";
+type FeedSurface = "home" | "itakaark";
 export type StoryPerson = { handle: string; name: string; photo: string | null };
-type Ranked = { post: Post; explore: boolean };
+type ClientReasonKind = "lead" | "money" | "nearby" | "response";
+type Ranked = { post: Post; explore: boolean; reason: ClientReasonKind };
 
-// Orden de "Para ti": primero lo que más te gusta (según lo que ves, guardas y reservas),
-// sin olvidar lo nuevo. Uno de cada 6 posts es de un tema distinto, para descubrir.
-function rank(list: Post[], scores: Partial<Record<Post["topic"], number>>, home: Post["exp"]): Ranked[] {
-  const scored = list.map((post, i) => ({ post, score: (scores[post.topic] ?? 0) + (list.length - i) * 0.3 - (post.exp === home ? 0 : 12) }));
+function reasonLabel(kind: ClientReasonKind, area: string, locale: Locale): string {
+  const es = locale === "es";
+  if (kind === "lead") return es ? "Lead · Oportunidad comercial" : "Lead · Commercial opportunity";
+  if (kind === "money") return es ? "Ingreso · Servicio vendible en bundle" : "Revenue · Bundle-ready service";
+  if (kind === "nearby") return es ? `Evento / talento cercano · ${area}` : `Nearby event / talent · ${area}`;
+  return es ? "Respuesta rápida · Alta intención" : "Fast response · High intent";
+}
+
+// Ranking orientado al cliente: prioriza leads, dinero/servicios vendibles, eventos cercanos y respuestas (no likes).
+function rankForClient(list: Post[], home: Post["exp"]): Ranked[] {
+  const scored = list.map((post, i) => {
+    const author = getProfile(post.author);
+    const hasService = Boolean(post.service);
+    const isBusiness = post.exp === "business";
+    const isNearby = Boolean(author?.near);
+    const hasCta = Boolean(post.cta);
+
+    const leadWeight = isBusiness ? 40 : 0;
+    const moneyWeight = hasService ? 35 : 0;
+    const nearbyWeight = isNearby ? 25 : 0;
+    const responseWeight = hasCta ? 20 : 10;
+
+    let reason: ClientReasonKind = "response";
+    if (leadWeight >= moneyWeight && leadWeight > 0) reason = "lead";
+    else if (moneyWeight > 0) reason = "money";
+    else if (nearbyWeight > 0) reason = "nearby";
+
+    const score =
+      leadWeight +
+      moneyWeight +
+      nearbyWeight +
+      responseWeight +
+      (list.length - i) * 0.2 -
+      (post.exp === home ? 0 : 8);
+
+    return { post, score, reason };
+  });
   scored.sort((a, b) => b.score - a.score);
   const out: Ranked[] = [];
   const pool = [...scored];
   while (pool.length) {
     const explore = out.length % 6 === 5 && pool.length > 1;
     const pick = explore ? pool.splice(pool.length - 1, 1)[0] : pool.shift()!;
-    out.push({ post: pick.post, explore });
+    out.push({ post: pick.post, explore, reason: pick.reason });
   }
   return out;
 }
@@ -58,48 +95,217 @@ export function Feed({
   signedIn: boolean;
 }) {
   const t = dict(locale);
+  const es = locale === "es";
+  const router = useRouter();
+  const [surface, setSurface] = useState<FeedSurface>("home");
   const [tab, setTab] = useState<Tab>("forYou");
   const state = useTaste();
   const vip = level === "vip";
   const business = side === "business";
   const home: Post["exp"] = business ? "business" : "lifestyle";
 
+  const switchLocale = (next: Locale) => {
+    if (next === locale) return;
+    savePref("lang", next);
+    router.refresh();
+  };
+
   useEffect(() => {
     taste.init(initialTaste, signedIn);
   }, [initialTaste, signedIn]);
 
-  // Tu lado primero; el otro lado solo aparece de vez en cuando, para descubrir.
+  // Ranking orientado al cliente: leads, ingresos/servicios, eventos cercanos y respuestas (no likes).
   const ranked = useMemo(() => {
     const base = posts.filter((p) => !state.hidden.includes(p.id) && getProfile(p.author));
     const mine = base.filter((p) => p.exp === home);
-    if (tab === "following") return mine.filter((p) => FOLLOWING.includes(p.author)).map((post) => ({ post, explore: false }));
-    if (tab === "near") return mine.filter((p) => getProfile(p.author)!.near).map((post) => ({ post, explore: false }));
-    const others = base.filter((p) => p.exp !== home).slice(0, Math.ceil(mine.length / 5));
-    return rank([...mine, ...others], state.taste, home);
-  }, [home, state.hidden, state.taste, tab]);
+    if (tab === "following") {
+      return rankForClient(
+        mine.filter((p) => FOLLOWING.includes(p.author)),
+        home,
+      );
+    }
+    const others = base.filter((p) => p.exp !== home).slice(0, Math.ceil(mine.length / 4));
+    return rankForClient([...mine, ...others], home);
+  }, [home, state.hidden, tab]);
 
   const stories = [...people, ...profiles.filter((p) => !p.private)]
     .filter((p, i, all) => p.handle !== me?.handle && all.findIndex((x) => x.handle === p.handle) === i)
     .slice(0, 14);
 
+  const itakaPosts = useMemo(
+    () => [
+      {
+        id: "itaka-1",
+        time: es ? "Hace 2h · DEMO" : "2h ago · DEMO",
+        reason: es ? "Evento cercano · San Jose" : "Nearby event · San Jose",
+        text: es
+          ? "Encuentro Itaka IRL este jueves en San Jose: founders, creadores y operadores locales cerrando bundles reales."
+          : "Itaka IRL meetup this Thursday in San Jose: local founders, creators, and operators closing real bundles.",
+        prompt: es
+          ? "Organiza mi asistencia y networking para el encuentro Itaka IRL en San Jose este jueves"
+          : "Organize my attendance and networking plan for the Itaka IRL meetup in San Jose this Thursday",
+      },
+      {
+        id: "itaka-2",
+        time: es ? "Hace 6h · DEMO" : "6h ago · DEMO",
+        reason: es ? "Lead · Oportunidad comercial" : "Lead · Commercial opportunity",
+        text: es
+          ? "3 negocios locales pidieron paquete Website + GoHighLevel CRM + producción audiovisual esta semana. ¿Quién tiene capacidad?"
+          : "3 local businesses requested a Website + GoHighLevel CRM + video production bundle this week. Who has capacity?",
+        prompt: es
+          ? "Construye una propuesta comercial de Website + GoHighLevel CRM + video para estos 3 leads DEMO"
+          : "Build a commercial bundle proposal with Website + GoHighLevel CRM + video for these 3 DEMO leads",
+      },
+      {
+        id: "itaka-3",
+        time: es ? "Ayer · DEMO" : "Yesterday · DEMO",
+        reason: es ? "Respuesta rápida · Alta intención" : "Fast response · High intent",
+        text: es
+          ? "Sprint editorial de 7 días: Reels + LinkedIn + carruseles listos para aprobar desde ARK AI en menos de 10 minutos."
+          : "7-day editorial sprint: Reels + LinkedIn + carousels ready to approve in ARK AI in under 10 minutes.",
+        prompt: es
+          ? "Prepara un sprint de contenido de 7 días estilo @itakaark con Reels, LinkedIn y carruseles"
+          : "Prepare a 7-day @itakaark-style content sprint with Reels, LinkedIn, and carousels",
+      },
+    ],
+    [es],
+  );
+
   return (
-    <div className="flex flex-col gap-5 pt-5">
-      <header className="flex items-center justify-between px-4">
-        <span className="font-display text-[30px] leading-none font-semibold text-white">
-          ARK<span className="text-gold">305</span>
-        </span>
-        <div className="flex items-center gap-2">
-          <SidePill side={side} label={labels.other} />
-        <Link href="/niveles" className="glass flex h-9 items-center gap-2 rounded-full px-3.5 text-[13px] font-semibold text-cream">
-          {vip ? <IconCrown size={14} stroke="#D8B170" weight={2} /> : <span className="size-2 rounded-full" style={{ background: LEVEL_COLOR[level] }} />}
-          {levelName}
-          <IconChevron size={14} stroke="#9A9EA6" />
-        </Link>
+    <div className="flex flex-col gap-5 pt-5 pb-10">
+      <header className="flex flex-col gap-3 px-4">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <h1 className="font-display text-[28px] leading-none font-semibold tracking-[-0.02em] text-white">
+              Feed
+            </h1>
+            <span className="rounded-full border border-[#c9a24b]/40 bg-[#c9a24b]/12 px-2 py-0.5 text-[10px] font-bold tracking-wider text-[#c9a24b] uppercase">
+              DEMO
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <SidePill side={side} label={labels.other} />
+            <div className="flex items-center gap-0.5 rounded-full border border-white/10 bg-white/[0.03] p-0.5 text-[11px] font-semibold">
+              <button
+                type="button"
+                onClick={() => switchLocale("es")}
+                aria-pressed={locale === "es"}
+                className={`rounded-full px-2 py-1 transition-colors ${locale === "es" ? "bg-white text-black" : "text-mute"}`}
+              >
+                ES
+              </button>
+              <button
+                type="button"
+                onClick={() => switchLocale("en")}
+                aria-pressed={locale === "en"}
+                className={`rounded-full px-2 py-1 transition-colors ${locale === "en" ? "bg-white text-black" : "text-mute"}`}
+              >
+                EN
+              </button>
+            </div>
+            <Link href="/niveles" className="glass hidden h-8 items-center gap-1.5 rounded-full px-3 text-[12px] font-semibold text-cream sm:flex">
+              {vip ? <IconCrown size={13} stroke="#D8B170" weight={2} /> : <span className="size-2 rounded-full" style={{ background: LEVEL_COLOR[level] }} />}
+              {levelName}
+            </Link>
+          </div>
+        </div>
+
+        {/* Switch interno: Inicio | Perfil @itakaark */}
+        <div
+          className="grid grid-cols-2 gap-1 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold"
+          role="tablist"
+          aria-label={es ? "Sección del Feed" : "Feed section"}
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={surface === "home"}
+            onClick={() => setSurface("home")}
+            className={`h-8 rounded-full transition-colors ${surface === "home" ? "bg-white text-black" : "text-mute hover:text-white"}`}
+          >
+            {es ? "Inicio" : "Home"}
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={surface === "itakaark"}
+            onClick={() => setSurface("itakaark")}
+            className={`h-8 rounded-full transition-colors ${surface === "itakaark" ? "bg-[#c9a24b] text-black" : "text-mute hover:text-white"}`}
+          >
+            {es ? "Perfil @itakaark" : "Profile @itakaark"}
+          </button>
+        </div>
+
+        <div className="rounded-2xl border border-[#c9a24b]/25 bg-[#c9a24b]/[0.06] px-3.5 py-2 text-[12px] text-cream">
+          <strong className="mr-1.5 text-[#c9a24b]">DEMO</strong>
+          {es
+            ? "Timeline rankeado hacia el cliente: leads, ingresos, eventos cercanos y respuestas (no likes)."
+            : "Client-first ranking: leads, revenue, nearby events, and fast responses (not likes)."}
         </div>
       </header>
-      <p className="-mt-3 px-4 text-[13px] text-mute">{labels.tag}</p>
 
-      <NextStep locale={locale} />
+      {surface === "itakaark" && (
+        <section className="flex flex-col gap-4 px-4">
+          <div className="flex flex-col gap-3 rounded-[24px] border border-[#c9a24b]/35 bg-white/[0.03] p-5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="flex size-12 shrink-0 items-center justify-center rounded-full border border-[#c9a24b]/50 bg-[#c9a24b]/15 font-display text-lg font-bold text-[#c9a24b]">
+                  IA
+                </div>
+                <div>
+                  <h2 className="text-base font-bold text-white">Itaka · ARK305</h2>
+                  <p className="text-xs text-[#c9a24b]">@itakaark · DEMO</p>
+                </div>
+              </div>
+              <Link
+                href={`/?view=chat&q=${encodeURIComponent(
+                  es
+                    ? "Muéstrame cómo colaborar o crear un bundle con @itakaark esta semana"
+                    : "Show me how to collaborate or build a bundle with @itakaark this week",
+                )}`}
+                className="rounded-full bg-[#c9a24b] px-3.5 py-2 text-xs font-bold text-black"
+              >
+                {es ? "Preguntar a ARK" : "Ask ARK"}
+              </Link>
+            </div>
+            <p className="text-[13px] leading-relaxed text-cream/85">
+              {es
+                ? "Comunidad IRL, oportunidades comerciales y ejecución real en San Jose y 8 mercados. Perfil de demostración."
+                : "IRL community, commercial opportunities, and real execution across San Jose and 8 markets. Demo profile."}
+            </p>
+          </div>
+
+          <div className="flex flex-col gap-3">
+            {itakaPosts.map((item) => (
+              <article
+                key={item.id}
+                className="flex flex-col gap-3 rounded-[22px] border border-white/12 bg-white/[0.025] p-4"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full border border-[#c9a24b]/35 bg-[#c9a24b]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#c9a24b]">
+                    {es ? "Por qué este post:" : "Why this post:"} {item.reason}
+                  </span>
+                  <span className="text-[11px] text-mute">{item.time}</span>
+                </div>
+                <p className="text-[14px] leading-relaxed text-cream">{item.text}</p>
+                <div className="flex items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] text-mute">@itakaark</span>
+                  <Link
+                    href={`/?view=chat&q=${encodeURIComponent(item.prompt)}`}
+                    className="flex h-8 items-center gap-1.5 rounded-full border border-[#c9a24b]/40 bg-[#c9a24b]/12 px-3 text-xs font-semibold text-[#c9a24b] hover:bg-[#c9a24b]/20"
+                  >
+                    <IconSparkle size={13} stroke="#c9a24b" weight={2} />
+                    {es ? "Preguntar a ARK" : "Ask ARK"}
+                  </Link>
+                </div>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <div className={surface === "home" ? "flex flex-col gap-5" : "hidden"}>
+          <NextStep locale={locale} />
 
       {/* Historias */}
       <div className="no-scrollbar flex gap-3.5 overflow-x-auto px-4">
@@ -160,27 +366,27 @@ export function Feed({
         </Link>
       )}
 
-      {/* Pestañas */}
-      <div role="tablist" className="mx-4 grid grid-cols-3 border-b border-white/10">
-        {(Object.keys(t.feed.tabs) as Tab[]).map((k) => (
+      {/* Pestañas: Para ti / Siguiendo */}
+      <div role="tablist" className="mx-4 grid grid-cols-2 border-b border-white/10">
+        {(["forYou", "following"] as const).map((k) => (
           <button
             key={k}
             role="tab"
             type="button"
             aria-selected={tab === k}
             onClick={() => setTab(k)}
-            className={`-mb-px h-11 border-b-2 text-[14px] font-semibold transition-colors ${tab === k ? "border-cream text-white" : "border-transparent text-mute"}`}
+            className={`-mb-px h-11 border-b-2 text-[14px] font-semibold transition-colors ${tab === k ? "border-[#c9a24b] text-white" : "border-transparent text-mute"}`}
           >
             {t.feed.tabs[k]}
           </button>
         ))}
       </div>
 
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-6">
         {ranked.length === 0 && <p className="px-6 py-10 text-center text-mute">{t.feed.empty}</p>}
-        {ranked.map(({ post, explore }, i) => (
+        {ranked.map(({ post, explore, reason }, i) => (
           <Fragment key={post.id}>
-            <PostCard post={post} locale={locale} explore={explore} saved={state.saved.includes(post.id)} expName={post.exp === "business" ? t.side.business : t.side.personal} score={state.taste[post.topic] ?? 0} />
+            <PostCard post={post} locale={locale} explore={explore} reason={reason} saved={state.saved.includes(post.id)} expName={post.exp === "business" ? t.side.business : t.side.personal} score={state.taste[post.topic] ?? 0} />
             {i === 2 && !vip && (
               <Link href="/niveles" className="mx-4 flex items-center gap-3.5 rounded-[24px] border border-[#D8B170]/35 bg-gradient-to-br from-[#241e15] via-[#141210] to-ink p-4">
                 <span className="flex size-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#f3dba6] via-[#d8b170] to-[#b48746]">
@@ -196,6 +402,7 @@ export function Feed({
           </Fragment>
         ))}
         {ranked.length > 0 && <p className="px-6 text-center text-[12px] text-mute">{t.feed.learned}</p>}
+      </div>
       </div>
     </div>
   );
@@ -217,7 +424,7 @@ function Caption({ text }: { text: string }) {
   );
 }
 
-function PostCard({ post, locale, explore, saved, expName, score }: { post: Post; locale: Locale; explore: boolean; saved: boolean; expName: string; score: number }) {
+function PostCard({ post, locale, explore, reason, saved, expName, score }: { post: Post; locale: Locale; explore: boolean; reason: ClientReasonKind; saved: boolean; expName: string; score: number }) {
   const t = dict(locale);
   const { show } = useToast();
   const [liked, setLiked] = useState(false);
@@ -296,9 +503,16 @@ function PostCard({ post, locale, explore, saved, expName, score }: { post: Post
   }
 
   const why = explore ? t.feed.whyNew : score >= 4 ? t.feed.whyTopic(t.feed.topics[post.topic]) : t.feed.whyExp(expName);
+  const clientWhy = reasonLabel(reason, author.area, locale);
 
   return (
-    <article ref={ref} className="flex flex-col gap-3">
+    <article ref={ref} className="mx-3 flex flex-col gap-3 rounded-[24px] border border-white/10 bg-white/[0.02] py-3.5">
+      <div className="px-4">
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-[#c9a24b]/35 bg-[#c9a24b]/10 px-2.5 py-0.5 text-[11px] font-semibold text-[#c9a24b]">
+          <span>{es ? "Por qué este post:" : "Why this post:"}</span>
+          <span className="text-cream">{clientWhy}</span>
+        </span>
+      </div>
       <div className="flex items-center gap-3 px-4">
         <Link href={`/@${author.handle}`} className="flex min-w-0 grow items-center gap-3">
           <span className="relative size-10 shrink-0 overflow-hidden rounded-full ring-1 ring-white/15">
@@ -333,7 +547,7 @@ function PostCard({ post, locale, explore, saved, expName, score }: { post: Post
             <span className="flex min-w-0 grow flex-col">
               <span className="truncate text-[14px] font-bold text-white">{service.name[locale]}</span>
               <span className="text-[12px] text-cream/75">
-                {formatPrice(service.price, locale)}
+                DEMO · {formatPrice(service.price, locale)}
                 {service.unit === "h" ? " / h" : service.unit === "p" ? (locale === "es" ? " / persona" : " / person") : ""}
               </span>
             </span>
