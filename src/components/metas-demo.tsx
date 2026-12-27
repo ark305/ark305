@@ -21,10 +21,42 @@ type DemoGoal = {
 };
 
 const STORAGE_PREFIX = "ark305.metas.local_v1";
+const SEED_PROGRESS_PREFIX = "ark305.metas.seed_progress_v1";
 const MAX_LOCAL_GOALS = 100;
 
 function storageKey(scope: string) {
   return `${STORAGE_PREFIX}:${scope || "guest"}`;
+}
+
+function seedProgressKey(scope: string) {
+  return `${SEED_PROGRESS_PREFIX}:${scope || "guest"}`;
+}
+
+function loadSeedProgress(scope: string): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  try {
+    const raw = window.localStorage.getItem(seedProgressKey(scope));
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: Record<string, number> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === "number" && v >= 0 && v <= 100) out[k] = v;
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function saveSeedProgress(map: Record<string, number>, scope: string): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    window.localStorage.setItem(seedProgressKey(scope), JSON.stringify(map));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 function isDemoGoal(v: unknown): v is DemoGoal {
@@ -167,10 +199,14 @@ export function MetasDemo({ locale, viewerScope }: { locale: Locale; viewerScope
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
-      if (active) setLocalGoals(loadLocalGoals(viewerScope));
+      if (!active) return;
+      setLocalGoals(loadLocalGoals(viewerScope));
+      setSeedProgress(loadSeedProgress(viewerScope));
     });
     const onStorage = () => {
-      if (active) setLocalGoals(loadLocalGoals(viewerScope));
+      if (!active) return;
+      setLocalGoals(loadLocalGoals(viewerScope));
+      setSeedProgress(loadSeedProgress(viewerScope));
     };
     window.addEventListener("storage", onStorage);
     return () => {
@@ -218,9 +254,19 @@ export function MetasDemo({ locale, viewerScope }: { locale: Locale; viewerScope
   const allGoals = useMemo(
     () => [
       ...localGoals,
-      ...seeds.map((g) => ({ ...g, progress: seedProgress[g.id] ?? g.progress })),
+      ...seeds.map((g) => {
+        const override = seedProgress[g.id];
+        if (override === undefined) return g;
+        const label =
+          override >= 100
+            ? es
+              ? "Completada en DEMO"
+              : "Completed in DEMO"
+            : `${override}% (DEMO)`;
+        return { ...g, progress: override, targetLabel: label };
+      }),
     ],
-    [localGoals, seeds, seedProgress],
+    [localGoals, seeds, seedProgress, es],
   );
 
   const visibleGoals = useMemo(() => {
@@ -258,7 +304,12 @@ export function MetasDemo({ locale, viewerScope }: { locale: Locale; viewerScope
       }
       setLocalGoals(nextList);
     } else {
-      setSeedProgress((prev) => ({ ...prev, [goal.id]: nextVal }));
+      const nextMap = { ...seedProgress, [goal.id]: nextVal };
+      if (!saveSeedProgress(nextMap, viewerScope)) {
+        show(es ? "No se pudo guardar en localStorage." : "Could not save to localStorage.");
+        return;
+      }
+      setSeedProgress(nextMap);
     }
   };
 
