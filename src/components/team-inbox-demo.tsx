@@ -437,8 +437,13 @@ export function TeamInboxDemo({
               <button
                 type="button"
                 onClick={() => {
-                  const latest = activeThread.messages[activeThread.messages.length - 1]?.text ?? activeThread.subject;
-                  onRouteToArk(`${activeThread.subject}: ${latest}`);
+                  const contactNotes = activeThread.messages
+                    .filter((m) => m.sender === "contact")
+                    .map((m) => m.text)
+                    .join(" ")
+                    .trim();
+                  const combined = `${activeThread.subject}: ${contactNotes || activeThread.subject}`;
+                  onRouteToArk(combined.slice(0, 420));
                 }}
                 className="flex h-10 w-full items-center justify-center gap-1.5 rounded-full border border-[#c9a24b]/45 bg-[#c9a24b]/14 text-xs font-semibold text-[#c9a24b] transition-colors hover:bg-[#c9a24b]/22"
               >
