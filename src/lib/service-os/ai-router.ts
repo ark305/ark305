@@ -109,7 +109,7 @@ export function classifyTaskRoute(
     };
   }
 
-  if (/\b(web|website|landing|webhook|api|code|código|codigo|automation|automatiz|script|deploy|crm\s+integration|nextjs|supabase)\b/i.test(q)) {
+  if (/\b(web|website|landing|webhook|api|code|código|codigo|automation|automatiz|deploy|crm\s+integration|nextjs|supabase|sql|typescript|python)\b/i.test(q)) {
     return {
       prompt,
       explicitWorkflow,
@@ -120,7 +120,7 @@ export function classifyTaskRoute(
     };
   }
 
-  if (/\b(bundle|paquete|organiza|organize|chef|dinner|cena|suv|driver|chofer|chauffeur|transport|transporte|crm|campaign|campaña|campana|margin|margen|quote|cotiz|proposal|propuesta|day|día|dia)\b/i.test(q)) {
+  if (/\b(bundle|paquete|organiza|organize|chef|dinner|cena|suv|car|auto|hotel|airport|aeropuerto|pickup|recogida|transfer|ride|flight|vuelo|driver|chofer|chauffeur|transport|transporte|crm|campaign|campaña|campana|margin|margen|quote|cotiz|proposal|propuesta|day|día|dia)\b/i.test(q)) {
     return {
       prompt,
       explicitWorkflow,
