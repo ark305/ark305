@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   addDays,
   addMonths,
@@ -83,6 +83,49 @@ export function CalendarioDemo({
   const [localEvents, setLocalEvents] = useState<CalEvent[]>([]);
   const [createOpen, setCreateOpen] = useState(false);
   const [activeEvent, setActiveEvent] = useState<CalEvent | null>(null);
+  const createDialogRef = useRef<HTMLFormElement | null>(null);
+  const detailDialogRef = useRef<HTMLDivElement | null>(null);
+  const prevFocusRef = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    const dialogEl = createOpen ? createDialogRef.current : activeEvent ? detailDialogRef.current : null;
+    if (!dialogEl) return;
+    prevFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const focusableSelector = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+    const focusables = () => Array.from(dialogEl.querySelectorAll<HTMLElement>(focusableSelector));
+    const first = focusables()[0];
+    (first ?? dialogEl).focus();
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        if (createOpen) setCreateOpen(false);
+        else setActiveEvent(null);
+        return;
+      }
+      if (e.key === "Tab") {
+        const items = focusables();
+        if (items.length === 0) {
+          e.preventDefault();
+          return;
+        }
+        const firstItem = items[0];
+        const lastItem = items[items.length - 1];
+        if (e.shiftKey && document.activeElement === firstItem) {
+          e.preventDefault();
+          lastItem.focus();
+        } else if (!e.shiftKey && document.activeElement === lastItem) {
+          e.preventDefault();
+          firstItem.focus();
+        }
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown);
+      prevFocusRef.current?.focus();
+    };
+  }, [createOpen, activeEvent]);
 
   // Create form state
   const [draftTitle, setDraftTitle] = useState("");
@@ -691,8 +734,17 @@ export function CalendarioDemo({
 
       {/* EVENT DETAIL SHEET */}
       {activeEvent && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm md:items-center">
-          <div className="flex w-full max-w-[440px] flex-col gap-4 rounded-[26px] border border-white/14 bg-[#0D0E10] p-5">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm md:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label={activeEvent.title}
+        >
+          <div
+            ref={detailDialogRef}
+            tabIndex={-1}
+            className="flex w-full max-w-[440px] flex-col gap-4 rounded-[26px] border border-white/14 bg-[#0D0E10] p-5 outline-none"
+          >
             <div className="flex items-start justify-between gap-2">
               <div className="flex flex-col gap-1">
                 <span className={`w-fit rounded-full border px-2.5 py-0.5 text-[10px] font-semibold ${CALENDAR_STYLE[activeEvent.calendar].chip}`}>
@@ -744,10 +796,17 @@ export function CalendarioDemo({
 
       {/* CREATE EVENT DEMO MODAL */}
       {createOpen && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm md:items-center">
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm md:items-center"
+          role="dialog"
+          aria-modal="true"
+          aria-label={es ? "Crear evento DEMO" : "Create DEMO event"}
+        >
           <form
+            ref={createDialogRef}
+            tabIndex={-1}
             onSubmit={handleCreate}
-            className="flex w-full max-w-[460px] flex-col gap-3.5 rounded-[26px] border border-white/15 bg-[#0D0E10] p-5"
+            className="flex w-full max-w-[460px] flex-col gap-3.5 rounded-[26px] border border-white/15 bg-[#0D0E10] p-5 outline-none"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
