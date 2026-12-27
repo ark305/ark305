@@ -477,7 +477,7 @@ export function MinimalHome({
         workflow: routeWorkflow,
         marketId: prefs.marketId,
         locale,
-        marginPct: routeWorkflow === "commercial_bundle" ? 0 : prefs.defaultMarginPct,
+        marginPct: explicitWorkflow === "commercial_bundle" ? 0 : prefs.defaultMarginPct,
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
