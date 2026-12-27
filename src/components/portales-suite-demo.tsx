@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { Locale } from "@/lib/locale";
 import type { WorkspaceRole } from "@/lib/service-os/types";
@@ -24,7 +25,7 @@ const PORTAL_ROLES: Record<SuitePortalId, WorkspaceRole[]> = {
   opportunities: ["owner", "employee"],
   dialer: ["owner", "employee"],
   academy: ["owner", "employee", "client"],
-  pos: ["owner", "employee"],
+  pos: ["owner"],
   territory: ["owner", "employee", "client"],
   events: ["owner", "employee", "client"],
 };
@@ -54,6 +55,98 @@ const POS_CATALOG: PosItem[] = [
   { id: "p3", name: { es: "Paquete Comercial CRM + Web (DEMO)", en: "Growth Bundle CRM + Web (DEMO)" }, priceDemo: 4300 },
 ];
 
+type LauncherApp = {
+  id: string;
+  label: string;
+  esLabel: string;
+  portal?: SuitePortalId;
+  href?: string;
+  academyTab?: "aprende" | "crea" | "vende";
+};
+
+function AppGlyph({ id }: { id: string }) {
+  const paths: Record<string, React.ReactNode> = {
+    dashboard: <><rect x="4" y="4" width="7" height="7" rx="1.5" /><rect x="13" y="4" width="7" height="7" rx="1.5" /><rect x="4" y="13" width="7" height="7" rx="1.5" /><rect x="13" y="13" width="7" height="7" rx="1.5" /></>,
+    calendar: <><rect x="4" y="6" width="16" height="14" rx="2.5" /><path d="M4 10.5h16M8.5 4v4M15.5 4v4" /></>,
+    tasks: <><rect x="5" y="4" width="14" height="17" rx="2.5" /><path d="m9 13.5 2 2 4-4.5M9.5 4.5h5" /></>,
+    askai: <path d="M12 4l1.7 4.6L18.5 10l-4.8 1.4L12 16l-1.7-4.6L5.5 10l4.8-1.4L12 4Z" />,
+    conversations: <path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.5L3 21l2-5.6A8.5 8.5 0 1 1 21 11.5Z" />,
+    dialer: <path d="M5 4h4l2 5-2.5 1.5a12 12 0 0 0 5 5L15 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 6a2 2 0 0 1 2-2Z" />,
+    contacts: <><rect x="5" y="4" width="15" height="16" rx="2.5" /><circle cx="12.5" cy="10.5" r="2.2" /><path d="M8.8 17c.7-1.8 2-2.7 3.7-2.7s3 .9 3.7 2.7" /></>,
+    notifications: <><path d="M18 9a6 6 0 1 0-12 0c0 6-2.5 7-2.5 7h17S18 15 18 9Z" /><path d="M10 20a2.2 2.2 0 0 0 4 0" /></>,
+    pos: <><rect x="3" y="6" width="18" height="13" rx="2.5" /><path d="M3 10h18M7 15h4" /></>,
+    estimates: <><path d="M7 3.5h7L19 8v12.5H7Z" /><path d="M14 3.5V8h5M10 13h5M10 16.5h5" /></>,
+    invoices: <><path d="M6 3.5h12V21l-2-1.6-2 1.6-2-1.6L10 21l-2-1.6L6 21Z" /><path d="m9.5 11 2 2 3.5-4" /></>,
+    products: <><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" /><path d="M4 7.5 12 12l8-4.5M12 12v9" /></>,
+    opportunities: <><circle cx="12" cy="8" r="3" /><path d="M5 20c1.2-3.2 3.7-4.8 7-4.8s5.8 1.6 7 4.8" /></>,
+    documents: <><path d="M7 3.5h7L19 8v12.5H7Z" /><path d="M14 3.5V8h5M10 13h5" /></>,
+    bulk: <><rect x="4" y="8" width="13" height="13" rx="2.5" /><path d="M8 8V6.5A2.5 2.5 0 0 1 10.5 4H18a2.5 2.5 0 0 1 2.5 2.5V14a2.5 2.5 0 0 1-2.5 2.5H17" /></>,
+    social: <path d="m4 11 14-5v12L4 14v-3Z" />,
+    campaigns: <path d="M21 3 10.5 13.5M21 3l-6.5 18-4-7.5L3 9.5 21 3Z" />,
+    reputation: <path d="m12 4 2.4 4.9 5.4.8-3.9 3.8.9 5.4-4.8-2.5-4.8 2.5.9-5.4L4.2 9.7l5.4-.8L12 4Z" />,
+    media: <><rect x="3.5" y="5" width="17" height="14.5" rx="2.5" /><circle cx="9" cy="10" r="1.7" /><path d="m5 18 5-5 3 3 3-3 3 3" /></>,
+    manual: <path d="M8 12V6a1.6 1.6 0 0 1 3.2 0v5V4.8a1.6 1.6 0 0 1 3.2 0V11V6a1.6 1.6 0 0 1 3.2 0v7c0 4.4-3 7.5-6.8 7.5-3 0-4.7-1.4-6.4-4.2L3 13.6" />,
+    territory: <><path d="M5 21V4" /><path d="M5 4.5c4-2 7 2 12 0v8c-5 2-8-2-12 0" /></>,
+    events: <><path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.5a2.5 2.5 0 0 0 0 5V18a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2.5a2.5 2.5 0 0 0 0-5V8Z" /><path d="M14 6v2M14 11v2M14 16v2" /></>,
+    academy: <><path d="m12 4 10 5-10 5L2 9l10-5Z" /><path d="M6 11.5V16c0 1.7 2.7 3 6 3s6-1.3 6-3v-4.5" /></>,
+    templates: <><rect x="4" y="4" width="16" height="16" rx="2.5" /><path d="M4 9.5h16M9.5 9.5V20" /></>,
+    tools: <path d="M14.5 6.5a4 4 0 0 1 5.6-3.6l-3 3 1 2.6 2.6 1a4 4 0 0 1-5.2 4.6L7 22.6a2.1 2.1 0 0 1-3-3l8.5-8.5a4 4 0 0 1 2-4.6Z" />,
+    sell: <><path d="M4 19V9M10 19V5M16 19v-8M21 19H3" /><path d="m14 6 3-2 3 3" /></>,
+  };
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="size-5" aria-hidden="true">
+      {paths[id] ?? paths.dashboard}
+    </svg>
+  );
+}
+
+const LAUNCHER_SECTIONS: LauncherApp[][] = [
+  [
+    { id: "dashboard", label: "Dashboard", esLabel: "Dashboard", portal: "dashboard" },
+    { id: "calendar", label: "Calendar", esLabel: "Calendario", href: "/calendario" },
+    { id: "tasks", label: "Tasks", esLabel: "Metas", href: "/goals" },
+    { id: "askai", label: "Ask AI", esLabel: "Ask AI", href: "/?view=chat" },
+  ],
+  [
+    { id: "conversations", label: "Conversations", esLabel: "Conversaciones", href: "/?view=chat&tab=inbox" },
+    { id: "dialer", label: "Dialer", esLabel: "Dialer", portal: "dialer" },
+    { id: "contacts", label: "Contacts", esLabel: "Contactos", portal: "contacts" },
+    { id: "notifications", label: "Notifications", esLabel: "Actividad", href: "/actividad" },
+  ],
+  [
+    { id: "pos", label: "POS", esLabel: "POS", portal: "pos" },
+    { id: "estimates", label: "Estimates", esLabel: "Cotizaciones" },
+    { id: "invoices", label: "Invoices", esLabel: "Facturas", href: "/documentos" },
+    { id: "products", label: "Products", esLabel: "Productos", portal: "pos" },
+    { id: "opportunities", label: "Opportunities", esLabel: "Oportunidades", portal: "opportunities" },
+    { id: "documents", label: "Documents", esLabel: "Documentos", href: "/documentos" },
+    { id: "bulk", label: "Bulk Actions", esLabel: "Masivas" },
+  ],
+  [
+    { id: "social", label: "Social Planner", esLabel: "Social", href: "/comunidad" },
+    { id: "campaigns", label: "Campaigns", esLabel: "Campañas" },
+    { id: "reputation", label: "Reputation", esLabel: "Reputación", href: "/comunidad" },
+    { id: "media", label: "Media Storage", esLabel: "Media", href: "/comunidad" },
+    { id: "manual", label: "Manual Actions", esLabel: "Manuales" },
+  ],
+  [
+    { id: "territory", label: "Territory", esLabel: "Territorio", portal: "territory" },
+    { id: "events", label: "Itaka Events", esLabel: "Eventos Itaka", portal: "events" },
+  ],
+  [
+    { id: "academy", label: "Academy", esLabel: "Academy", portal: "academy", academyTab: "aprende" },
+    { id: "templates", label: "Templates", esLabel: "Plantillas", portal: "academy", academyTab: "crea" },
+    { id: "tools", label: "Quick Tools", esLabel: "Herramientas", portal: "academy", academyTab: "crea" },
+    { id: "sell", label: "Sell Path", esLabel: "Ruta venta", portal: "academy", academyTab: "vende" },
+  ],
+];
+
+const APP_LOCKS: Record<WorkspaceRole, string[]> = {
+  owner: [],
+  employee: ["pos", "bulk", "campaigns"],
+  client: ["dialer", "pos", "products", "bulk", "campaigns", "manual"],
+};
+
 function LockIcon({ className = "inline-block size-3 align-[-1px]" }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className={className} aria-hidden="true">
@@ -71,10 +164,14 @@ export function PortalesSuiteDemo({
   role: WorkspaceRole;
 }) {
   const es = locale === "es";
+  const router = useRouter();
   const { show } = useToast();
 
   const [active, setActive] = useState<SuitePortalId>("dashboard");
   const [stateMode, setStateMode] = useState<DemoStateMode>("normal");
+  const [appsQuery, setAppsQuery] = useState("");
+  const [customizing, setCustomizing] = useState(false);
+  const [hiddenApps, setHiddenApps] = useState<Record<string, boolean>>({});
 
   // Contacts
   const [contactQuery, setContactQuery] = useState("");
@@ -198,6 +295,117 @@ export function PortalesSuiteDemo({
               {st.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* GHL-style 26-App Launcher Grid matching ark305-chat.html */}
+      <div className="flex flex-col gap-3 rounded-[20px] border border-[#26262b] bg-[#111113] p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-[#33333a] bg-[#0a0a0c] px-3 py-1.5">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="size-3.5 shrink-0 text-[#73737b]" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+            <input
+              value={appsQuery}
+              onChange={(e) => setAppsQuery(e.target.value)}
+              placeholder={es ? "Buscar en 26 apps…" : "Search 26 apps…"}
+              aria-label={es ? "Buscar apps" : "Search apps"}
+              className="min-h-[30px] min-w-0 flex-1 bg-transparent text-[14px] text-[#f5f5f2] placeholder:text-[#73737b] outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCustomizing((c) => !c)}
+            aria-pressed={customizing}
+            className={`min-h-[36px] rounded-full border px-3.5 text-xs font-bold transition-colors ${
+              customizing
+                ? "border-white bg-white text-[#050505]"
+                : "border-[#33333a] text-[#a7a7ad] hover:text-white"
+            }`}
+          >
+            {customizing ? (es ? "Listo" : "Done") : es ? "Personalizar" : "Customize"}
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          {LAUNCHER_SECTIONS.map((group, gi) => {
+            const q = appsQuery.trim().toLowerCase();
+            const items = group.filter((app) => {
+              if (!customizing && hiddenApps[app.id]) return false;
+              if (!q) return true;
+              return (
+                app.label.toLowerCase().includes(q) ||
+                app.esLabel.toLowerCase().includes(q) ||
+                app.id.includes(q)
+              );
+            });
+            if (items.length === 0) return null;
+            return (
+              <div key={gi} className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-7">
+                {items.map((app) => {
+                  const locked =
+                    APP_LOCKS[role].includes(app.id) ||
+                    (app.portal ? !PORTAL_ROLES[app.portal].includes(role) : false);
+                  const hidden = Boolean(hiddenApps[app.id]);
+                  const isCurrent = Boolean(app.portal && app.portal === active);
+                  return (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => {
+                        if (customizing) {
+                          setHiddenApps((prev) => ({ ...prev, [app.id]: !prev[app.id] }));
+                          return;
+                        }
+                        if (locked) {
+                          show(
+                            es
+                              ? `${app.esLabel} bloqueado para el rol ${role} (DEMO).`
+                              : `${app.label} is locked for the ${role} role (DEMO).`,
+                          );
+                          return;
+                        }
+                        if (app.portal) {
+                          setActive(app.portal);
+                          if (app.academyTab) setAcademyTab(app.academyTab);
+                          return;
+                        }
+                        if (app.href) {
+                          router.push(app.href);
+                          return;
+                        }
+                        show(
+                          es
+                            ? `${app.esLabel} en modo DEMO — se conecta en el piloto.`
+                            : `${app.label} is in DEMO mode — connects in the pilot.`,
+                        );
+                      }}
+                      className={`relative flex flex-col items-center gap-1.5 rounded-[16px] border p-2.5 text-center transition-colors ${
+                        hidden
+                          ? "border-dashed border-[#33333a] opacity-40"
+                          : isCurrent
+                            ? "border-white bg-white text-[#050505]"
+                            : locked
+                              ? "border-[#26262b] bg-[#0a0a0c] text-[#73737b]"
+                              : "border-[#26262b] bg-[#17171a] text-[#f5f5f2] hover:border-[#44444e]"
+                      }`}
+                    >
+                      <AppGlyph id={app.id} />
+                      <span className="line-clamp-1 w-full text-[11px] font-semibold">
+                        {es ? app.esLabel : app.label}
+                      </span>
+                      {locked && !customizing && (
+                        <span className="absolute top-1.5 right-1.5 text-[9px]" aria-hidden>
+                          <LockIcon className="size-2.5" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       </div>
 

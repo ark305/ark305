@@ -252,16 +252,18 @@ export function MinimalHome({
   locale,
   viewerScope,
   initialPrompt = "",
+  initialTab = "ark",
 }: {
   locale: Locale;
   viewerScope: string;
   initialPrompt?: string;
+  initialTab?: "ark" | "inbox";
 }) {
   const c = COPY[locale];
   const router = useRouter();
   const { show } = useToast();
 
-  const [chatTab, setChatTab] = useState<"ark" | "inbox">("ark");
+  const [chatTab, setChatTab] = useState<"ark" | "inbox">(initialTab);
   const [inboxUnread, setInboxUnread] = useState(10);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [running, setRunning] = useState(false);
@@ -276,6 +278,16 @@ export function MinimalHome({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const recognitionRef = useRef<BrowserSpeechRecognition | null>(null);
   const previewUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (active) setChatTab(initialTab);
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialTab]);
 
   useEffect(() => {
     let active = true;
