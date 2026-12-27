@@ -109,7 +109,7 @@ export function PortalsHub({ locale, viewerScope }: { locale: Locale; viewerScop
 
   const switchLocale = () => {
     const next = es ? "en" : "es";
-    document.cookie = `ark_lang=${next}; path=/; max-age=31536000; samesite=lax`;
+    document.cookie = `lang=${next}; path=/; max-age=31536000; samesite=lax`;
     router.refresh();
   };
   const [config, setConfig] = useState<WorkspaceConfig>(DEFAULT_WORKSPACE);
