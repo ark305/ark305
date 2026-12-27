@@ -33,7 +33,7 @@ function reasonLabel(kind: ClientReasonKind, area: string, locale: Locale): stri
 }
 
 // Ranking orientado al cliente: prioriza leads, dinero/servicios vendibles, eventos cercanos y respuestas (no likes).
-function rankForClient(list: Post[], scores: Partial<Record<Post["topic"], number>>, home: Post["exp"]): Ranked[] {
+function rankForClient(list: Post[], home: Post["exp"]): Ranked[] {
   const scored = list.map((post, i) => {
     const author = getProfile(post.author);
     const hasService = Boolean(post.service);
@@ -56,7 +56,6 @@ function rankForClient(list: Post[], scores: Partial<Record<Post["topic"], numbe
       moneyWeight +
       nearbyWeight +
       responseWeight +
-      (scores[post.topic] ?? 0) * 2 +
       (list.length - i) * 0.2 -
       (post.exp === home ? 0 : 8);
 
@@ -122,13 +121,12 @@ export function Feed({
     if (tab === "following") {
       return rankForClient(
         mine.filter((p) => FOLLOWING.includes(p.author)),
-        state.taste,
         home,
       );
     }
     const others = base.filter((p) => p.exp !== home).slice(0, Math.ceil(mine.length / 4));
-    return rankForClient([...mine, ...others], state.taste, home);
-  }, [home, state.hidden, state.taste, tab]);
+    return rankForClient([...mine, ...others], home);
+  }, [home, state.hidden, tab]);
 
   const stories = [...people, ...profiles.filter((p) => !p.private)]
     .filter((p, i, all) => p.handle !== me?.handle && all.findIndex((x) => x.handle === p.handle) === i)
