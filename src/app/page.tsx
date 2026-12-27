@@ -9,7 +9,7 @@ import { supabaseReady } from "@/lib/supabase/config";
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; view?: string }>;
+  searchParams: Promise<{ q?: string; view?: string; tab?: string }>;
 }) {
   const [{ locale, t, level, side, homeStart }, viewer, params] = await Promise.all([
     getContext(),
@@ -17,6 +17,7 @@ export default async function HomePage({
     searchParams,
   ]);
   const initialPrompt = typeof params.q === "string" ? params.q.slice(0, 300) : "";
+  const initialTab = params.tab === "inbox" ? "inbox" : "ark";
   const forceChat = params.view === "chat" || initialPrompt.length > 0;
 
   if (homeStart === "feed" && !forceChat) {
@@ -46,5 +47,5 @@ export default async function HomePage({
     );
   }
 
-  return <MinimalHome locale={locale} viewerScope={viewer.userId ?? "guest"} initialPrompt={initialPrompt} />;
+  return <MinimalHome locale={locale} viewerScope={viewer.userId ?? "guest"} initialPrompt={initialPrompt} initialTab={initialTab} />;
 }

@@ -252,16 +252,18 @@ export function MinimalHome({
   locale,
   viewerScope,
   initialPrompt = "",
+  initialTab = "ark",
 }: {
   locale: Locale;
   viewerScope: string;
   initialPrompt?: string;
+  initialTab?: "ark" | "inbox";
 }) {
   const c = COPY[locale];
   const router = useRouter();
   const { show } = useToast();
 
-  const [chatTab, setChatTab] = useState<"ark" | "inbox">("ark");
+  const [chatTab, setChatTab] = useState<"ark" | "inbox">(initialTab);
   const [inboxUnread, setInboxUnread] = useState(10);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [running, setRunning] = useState(false);
@@ -280,11 +282,17 @@ export function MinimalHome({
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
+      if (active) setChatTab(initialTab);
+    });
+    return () => {
+      active = false;
+    };
+  }, [initialTab]);
+
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
       if (!active) return;
-      if (typeof window !== "undefined") {
-        const params = new URLSearchParams(window.location.search);
-        if (params.get("tab") === "inbox") setChatTab("inbox");
-      }
       const targetPrompt = initialPrompt.trim();
       if (targetPrompt) {
         saveChatDraft(targetPrompt, viewerScope);
