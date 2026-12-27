@@ -573,7 +573,7 @@ export function MetasDemo({ locale, viewerScope }: { locale: Locale; viewerScope
       {/* Create Goal DEMO Modal */}
       {createOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-4 backdrop-blur-sm md:items-center"
+          className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm md:items-center"
           role="dialog"
           aria-modal="true"
           aria-label={es ? "Crear meta DEMO" : "Create DEMO goal"}
@@ -582,7 +582,7 @@ export function MetasDemo({ locale, viewerScope }: { locale: Locale; viewerScope
             ref={dialogRef}
             tabIndex={-1}
             onSubmit={handleCreate}
-            className="flex w-full max-w-[460px] flex-col gap-3.5 rounded-[26px] border border-white/15 bg-[#0D0E10] p-5 outline-none"
+            className="flex max-h-[90dvh] w-full max-w-[460px] flex-col gap-3.5 overflow-y-auto rounded-[26px] border border-white/15 bg-[#0D0E10] p-5 outline-none"
           >
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
