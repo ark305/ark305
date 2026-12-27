@@ -121,6 +121,7 @@ export function PortalesSuiteDemo({
     return DEMO_CONTACTS.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
+        c.phone.toLowerCase().includes(q) ||
         c.email.toLowerCase().includes(q) ||
         c.city.toLowerCase().includes(q) ||
         c.tag.toLowerCase().includes(q),
