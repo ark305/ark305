@@ -199,14 +199,17 @@ export function CalendarioDemo({
       );
       return;
     }
+    const safeTitle = Array.from(title).slice(0, 120).join("");
+    const trimmedLoc = draftLocation.trim();
+    const safeLocation = trimmedLoc ? Array.from(trimmedLoc).slice(0, 80).join("") : undefined;
     const created: CalEvent = {
       id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-      title: title.slice(0, 120),
+      title: safeTitle,
       calendar: draftCalendar,
       date: draftDate,
       start: draftStart,
       end: draftEnd,
-      location: draftLocation.trim() ? draftLocation.trim().slice(0, 80) : undefined,
+      location: safeLocation,
       local: true,
     };
     const next = [...localEvents, created];
