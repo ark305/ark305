@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import type { Locale } from "@/lib/locale";
 import type { WorkspaceRole } from "@/lib/service-os/types";
@@ -54,6 +55,63 @@ const POS_CATALOG: PosItem[] = [
   { id: "p3", name: { es: "Paquete Comercial CRM + Web (DEMO)", en: "Growth Bundle CRM + Web (DEMO)" }, priceDemo: 4300 },
 ];
 
+type LauncherApp = {
+  id: string;
+  label: string;
+  esLabel: string;
+  icon: string;
+  portal?: SuitePortalId;
+  href?: string;
+  academyTab?: "aprende" | "crea" | "vende";
+};
+
+const LAUNCHER_SECTIONS: LauncherApp[][] = [
+  [
+    { id: "dashboard", label: "Dashboard", esLabel: "Dashboard", icon: "⊞", portal: "dashboard" },
+    { id: "calendar", label: "Calendar", esLabel: "Calendario", icon: "📅", href: "/calendario" },
+    { id: "tasks", label: "Tasks", esLabel: "Metas", icon: "☑", href: "/goals" },
+    { id: "askai", label: "Ask AI", esLabel: "Ask AI", icon: "✦", href: "/?view=chat" },
+  ],
+  [
+    { id: "conversations", label: "Conversations", esLabel: "Conversaciones", icon: "💬", href: "/?view=chat" },
+    { id: "dialer", label: "Dialer", esLabel: "Dialer", icon: "☎", portal: "dialer" },
+    { id: "contacts", label: "Contacts", esLabel: "Contactos", icon: "👤", portal: "contacts" },
+    { id: "notifications", label: "Notifications", esLabel: "Actividad", icon: "🔔", href: "/actividad" },
+  ],
+  [
+    { id: "pos", label: "POS", esLabel: "POS", icon: "💳", portal: "pos" },
+    { id: "estimates", label: "Estimates", esLabel: "Cotizaciones", icon: "📄" },
+    { id: "invoices", label: "Invoices", esLabel: "Facturas", icon: "🧾", portal: "pos" },
+    { id: "products", label: "Products", esLabel: "Productos", icon: "📦", portal: "pos" },
+    { id: "opportunities", label: "Opportunities", esLabel: "Oportunidades", icon: "🎯", portal: "opportunities" },
+    { id: "documents", label: "Documents", esLabel: "Documentos", icon: "📑" },
+    { id: "bulk", label: "Bulk Actions", esLabel: "Masivas", icon: "⚡" },
+  ],
+  [
+    { id: "social", label: "Social Planner", esLabel: "Social", icon: "📣", href: "/comunidad" },
+    { id: "campaigns", label: "Campaigns", esLabel: "Campañas", icon: "✈" },
+    { id: "reputation", label: "Reputation", esLabel: "Reputación", icon: "★", href: "/comunidad" },
+    { id: "media", label: "Media Storage", esLabel: "Media", icon: "🖼", href: "/comunidad" },
+    { id: "manual", label: "Manual Actions", esLabel: "Manuales", icon: "✋" },
+  ],
+  [
+    { id: "territory", label: "Territory", esLabel: "Territorio", icon: "⚑", portal: "territory" },
+    { id: "events", label: "Itaka Events", esLabel: "Eventos Itaka", icon: "🎟", portal: "events" },
+  ],
+  [
+    { id: "academy", label: "Academy", esLabel: "Academy", icon: "🎓", portal: "academy", academyTab: "aprende" },
+    { id: "templates", label: "Templates", esLabel: "Plantillas", icon: "▦", portal: "academy", academyTab: "crea" },
+    { id: "tools", label: "Quick Tools", esLabel: "Herramientas", icon: "🛠", portal: "academy", academyTab: "crea" },
+    { id: "sell", label: "Sell Path", esLabel: "Ruta venta", icon: "📈", portal: "academy", academyTab: "vende" },
+  ],
+];
+
+const APP_LOCKS: Record<WorkspaceRole, string[]> = {
+  owner: [],
+  employee: ["pos", "bulk", "campaigns"],
+  client: ["dialer", "pos", "products", "bulk", "campaigns", "manual"],
+};
+
 function LockIcon({ className = "inline-block size-3 align-[-1px]" }: { className?: string }) {
   return (
     <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" className={className} aria-hidden="true">
@@ -71,10 +129,14 @@ export function PortalesSuiteDemo({
   role: WorkspaceRole;
 }) {
   const es = locale === "es";
+  const router = useRouter();
   const { show } = useToast();
 
   const [active, setActive] = useState<SuitePortalId>("dashboard");
   const [stateMode, setStateMode] = useState<DemoStateMode>("normal");
+  const [appsQuery, setAppsQuery] = useState("");
+  const [customizing, setCustomizing] = useState(false);
+  const [hiddenApps, setHiddenApps] = useState<Record<string, boolean>>({});
 
   // Contacts
   const [contactQuery, setContactQuery] = useState("");
@@ -198,6 +260,112 @@ export function PortalesSuiteDemo({
               {st.label}
             </button>
           ))}
+        </div>
+      </div>
+
+      {/* GHL-style 26-App Launcher Grid matching ark305-chat.html */}
+      <div className="flex flex-col gap-3 rounded-[20px] border border-[#26262b] bg-[#111113] p-3.5">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-[#33333a] bg-[#0a0a0c] px-3 py-1.5">
+            <span className="text-xs text-[#73737b]" aria-hidden>🔍</span>
+            <input
+              value={appsQuery}
+              onChange={(e) => setAppsQuery(e.target.value)}
+              placeholder={es ? "Buscar en 26 apps…" : "Search 26 apps…"}
+              aria-label={es ? "Buscar apps" : "Search apps"}
+              className="min-h-[30px] min-w-0 flex-1 bg-transparent text-[14px] text-[#f5f5f2] placeholder:text-[#73737b] outline-none"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setCustomizing((c) => !c)}
+            aria-pressed={customizing}
+            className={`min-h-[36px] rounded-full border px-3.5 text-xs font-bold transition-colors ${
+              customizing
+                ? "border-white bg-white text-[#050505]"
+                : "border-[#33333a] text-[#a7a7ad] hover:text-white"
+            }`}
+          >
+            {customizing ? (es ? "Listo" : "Done") : es ? "Personalizar" : "Customize"}
+          </button>
+        </div>
+
+        <div className="flex flex-col gap-3">
+          {LAUNCHER_SECTIONS.map((group, gi) => {
+            const q = appsQuery.trim().toLowerCase();
+            const items = group.filter((app) => {
+              if (!customizing && hiddenApps[app.id]) return false;
+              if (!q) return true;
+              return (
+                app.label.toLowerCase().includes(q) ||
+                app.esLabel.toLowerCase().includes(q) ||
+                app.id.includes(q)
+              );
+            });
+            if (items.length === 0) return null;
+            return (
+              <div key={gi} className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-7">
+                {items.map((app) => {
+                  const locked = APP_LOCKS[role].includes(app.id);
+                  const hidden = Boolean(hiddenApps[app.id]);
+                  const isCurrent = Boolean(app.portal && app.portal === active);
+                  return (
+                    <button
+                      key={app.id}
+                      type="button"
+                      onClick={() => {
+                        if (customizing) {
+                          setHiddenApps((prev) => ({ ...prev, [app.id]: !prev[app.id] }));
+                          return;
+                        }
+                        if (locked) {
+                          show(
+                            es
+                              ? `${app.esLabel} bloqueado para el rol ${role} (DEMO).`
+                              : `${app.label} is locked for the ${role} role (DEMO).`,
+                          );
+                          return;
+                        }
+                        if (app.portal) {
+                          setActive(app.portal);
+                          if (app.academyTab) setAcademyTab(app.academyTab);
+                          return;
+                        }
+                        if (app.href) {
+                          router.push(app.href);
+                          return;
+                        }
+                        show(
+                          es
+                            ? `${app.esLabel} en modo DEMO — se conecta en el piloto.`
+                            : `${app.label} is in DEMO mode — connects in the pilot.`,
+                        );
+                      }}
+                      className={`relative flex flex-col items-center gap-1.5 rounded-[16px] border p-2.5 text-center transition-colors ${
+                        hidden
+                          ? "border-dashed border-[#33333a] opacity-40"
+                          : isCurrent
+                            ? "border-white bg-white text-[#050505]"
+                            : locked
+                              ? "border-[#26262b] bg-[#0a0a0c] text-[#73737b]"
+                              : "border-[#26262b] bg-[#17171a] text-[#f5f5f2] hover:border-[#44444e]"
+                      }`}
+                    >
+                      <span className="text-lg leading-none" aria-hidden>{app.icon}</span>
+                      <span className="line-clamp-1 w-full text-[11px] font-semibold">
+                        {es ? app.esLabel : app.label}
+                      </span>
+                      {locked && !customizing && (
+                        <span className="absolute top-1.5 right-1.5 text-[9px]" aria-hidden>
+                          <LockIcon className="size-2.5" />
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })}
         </div>
       </div>
 
