@@ -118,10 +118,12 @@ export function PortalesSuiteDemo({
   const filteredContacts = useMemo(() => {
     const q = contactQuery.trim().toLowerCase();
     if (!q) return DEMO_CONTACTS;
+    const digits = q.replace(/\D/g, "");
     return DEMO_CONTACTS.filter(
       (c) =>
         c.name.toLowerCase().includes(q) ||
         c.phone.toLowerCase().includes(q) ||
+        (digits.length > 0 && c.phone.replace(/\D/g, "").includes(digits)) ||
         c.email.toLowerCase().includes(q) ||
         c.city.toLowerCase().includes(q) ||
         c.tag.toLowerCase().includes(q),
