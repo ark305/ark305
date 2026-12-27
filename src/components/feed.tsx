@@ -244,7 +244,7 @@ export function Feed({
         </div>
       </header>
 
-      {surface === "itakaark" ? (
+      {surface === "itakaark" && (
         <section className="flex flex-col gap-4 px-4">
           <div className="flex flex-col gap-3 rounded-[24px] border border-[#c9a24b]/35 bg-white/[0.03] p-5">
             <div className="flex items-center justify-between gap-3">
@@ -302,8 +302,9 @@ export function Feed({
             ))}
           </div>
         </section>
-      ) : (
-        <>
+      )}
+
+      <div className={surface === "home" ? "flex flex-col gap-5" : "hidden"}>
           <NextStep locale={locale} />
 
       {/* Historias */}
@@ -402,8 +403,7 @@ export function Feed({
         ))}
         {ranked.length > 0 && <p className="px-6 text-center text-[12px] text-mute">{t.feed.learned}</p>}
       </div>
-        </>
-      )}
+      </div>
     </div>
   );
 }
