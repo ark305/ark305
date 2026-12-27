@@ -3,11 +3,13 @@
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import { getItem } from "@/lib/catalog";
+import { useEffect, useMemo, useState } from "react";
+import { defaultEntry, getItem } from "@/lib/catalog";
+import { day } from "@/lib/day-store";
 import type { Locale } from "@/lib/locale";
 import { FOLLOWING, formatCount, formatPrice, getProfile, posts as seedPosts, type Post } from "@/lib/mock-data";
 import type { Level, Side } from "@/lib/mode";
+import { taste, useTaste } from "@/lib/taste";
 import { useToast } from "./toast";
 
 type Tab = "forYou" | "following";
@@ -28,11 +30,16 @@ type TimelinePost = {
   likes: number;
   reposts: number;
   views: string;
+  serviceId?: string;
   serviceLabel?: string;
+  cta?: Post["cta"];
+  topic: Post["topic"];
   reason: ClientReasonKind;
   own?: boolean;
   replies: { id: string; author: string; text: string }[];
 };
+
+const SESSION_POSTS_KEY = "ark305:demo:feed-custom-posts";
 
 const STORIES = [
   { id: "you", label: null, face: "FA", own: true },
@@ -85,9 +92,12 @@ function buildInitialPosts(locale: Locale, home: Post["exp"]): TimelinePost[] {
         likes: post.likes,
         reposts: Math.max(2, Math.round(post.likes / 14)),
         views: `${(Math.max(12, post.likes) / 10).toFixed(1)}K`,
+        serviceId: post.service,
         serviceLabel: item
           ? `${item.name[locale]} · DEMO ${formatPrice(item.price, locale)}`
           : undefined,
+        cta: post.cta,
+        topic: post.topic,
         reason,
         replies: [],
       } satisfies TimelinePost,
@@ -115,6 +125,7 @@ export function Feed({
   const es = locale === "es";
   const router = useRouter();
   const { show } = useToast();
+  const tasteState = useTaste();
   const home: Post["exp"] = side === "business" ? "business" : "lifestyle";
 
   const [tab, setTab] = useState<Tab>("forYou");
@@ -125,9 +136,27 @@ export function Feed({
   const [composeText, setComposeText] = useState("");
   const [customPosts, setCustomPosts] = useState<TimelinePost[]>([]);
 
+  useEffect(() => {
+    let active = true;
+    queueMicrotask(() => {
+      if (!active) return;
+      try {
+        const raw = window.sessionStorage.getItem(SESSION_POSTS_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as TimelinePost[];
+          if (Array.isArray(parsed)) setCustomPosts(parsed);
+        }
+      } catch {
+        /* ignore sessionStorage errors */
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const [liked, setLiked] = useState<Record<string, boolean>>({});
   const [reposted, setReposted] = useState<Record<string, boolean>>({});
-  const [saved, setSaved] = useState<Record<string, boolean>>({});
   const [followed, setFollowed] = useState<Record<string, boolean>>(() => {
     const map: Record<string, boolean> = {};
     for (const h of FOLLOWING) map[h] = true;
@@ -138,7 +167,10 @@ export function Feed({
   const [extraReplies, setExtraReplies] = useState<Record<string, { id: string; author: string; text: string }[]>>({});
 
   const basePosts = useMemo(() => buildInitialPosts(locale, home), [locale, home]);
-  const allPosts = useMemo(() => [...customPosts, ...basePosts], [customPosts, basePosts]);
+  const allPosts = useMemo(
+    () => [...customPosts, ...basePosts].filter((p) => !tasteState.hidden.includes(p.id)),
+    [customPosts, basePosts, tasteState.hidden],
+  );
 
   const visiblePosts = useMemo(() => {
     if (tab === "forYou") return allPosts;
@@ -168,10 +200,19 @@ export function Feed({
       reposts: 0,
       views: "1",
       reason: "response",
+      topic: "content",
       own: true,
       replies: [],
     };
-    setCustomPosts((prev) => [created, ...prev]);
+    setCustomPosts((prev) => {
+      const next = [created, ...prev];
+      try {
+        window.sessionStorage.setItem(SESSION_POSTS_KEY, JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
     setComposeText("");
     show(es ? "Publicado en tu feed DEMO (solo esta sesión)." : "Posted to your DEMO feed (this session only).");
   };
@@ -377,7 +418,7 @@ export function Feed({
             visiblePosts.map((post) => {
               const isLiked = Boolean(liked[post.id]);
               const isReposted = Boolean(reposted[post.id]);
-              const isSaved = Boolean(saved[post.id]);
+              const isSaved = tasteState.saved.includes(post.id);
               const isFollowing = Boolean(followed[post.authorHandle]);
               const replies = [...post.replies, ...(extraReplies[post.id] ?? [])];
               const commentsOpen = Boolean(openComments[post.id]);
@@ -420,8 +461,44 @@ export function Feed({
                       {post.caption}
                     </p>
 
-                    {post.serviceLabel && (
-                      <p className="mt-1.5 text-[12px] font-semibold text-[#3ddc84]">{post.serviceLabel}</p>
+                    {(post.serviceLabel || post.cta) && (
+                      <div className="mt-2 flex flex-wrap items-center gap-2">
+                        {post.serviceLabel && post.serviceId && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              const item = getItem(post.serviceId!);
+                              if (item) {
+                                day.add([defaultEntry(item.id)]);
+                                show(es ? `Agregado a Mi día: ${item.name.es}` : `Added to My Day: ${item.name.en}`);
+                              }
+                            }}
+                            className="inline-flex min-h-[32px] items-center gap-1.5 rounded-full border border-[#3ddc84]/40 bg-[#3ddc84]/10 px-3 text-[12px] font-bold text-[#3ddc84] hover:bg-[#3ddc84]/20"
+                          >
+                            <span>+ {post.serviceLabel}</span>
+                          </button>
+                        )}
+                        {post.cta && (
+                          <Link
+                            href={post.cta.href}
+                            className="inline-flex min-h-[32px] items-center gap-1 rounded-full border border-[#c9a24b]/45 bg-[#c9a24b]/10 px-3 text-[12px] font-bold text-[#c9a24b] hover:bg-[#c9a24b]/20"
+                          >
+                            <span>
+                              {post.cta.label === "talent"
+                                ? es
+                                  ? "Ver talento →"
+                                  : "View talent →"
+                                : post.cta.label === "team"
+                                  ? es
+                                    ? "Ver equipo →"
+                                    : "View team →"
+                                  : es
+                                    ? "Revender →"
+                                    : "Resell →"}
+                            </span>
+                          </Link>
+                        )}
+                      </div>
                     )}
 
                     {post.photo && (
@@ -474,7 +551,7 @@ export function Feed({
                         type="button"
                         aria-pressed={isSaved}
                         onClick={() => {
-                          setSaved((p) => ({ ...p, [post.id]: !p[post.id] }));
+                          taste.toggleSave(post.id, post.topic);
                           show(isSaved ? (es ? "Quitado de guardados" : "Removed from saved") : es ? "Guardado (DEMO)" : "Saved (DEMO)");
                         }}
                         className={`min-h-[36px] ${isSaved ? "text-[#1d9bf0]" : "hover:text-[#1d9bf0]"}`}
@@ -587,7 +664,17 @@ export function Feed({
           </button>
           <button
             type="button"
-            onClick={() => show(es ? "@itakaark copiado (DEMO)." : "@itakaark copied (DEMO).")}
+            onClick={() => {
+              const handleText = "@itakaark · ark305.com";
+              if (navigator.clipboard?.writeText) {
+                void navigator.clipboard.writeText(handleText).then(
+                  () => show(es ? `${handleText} copiado al portapapeles.` : `${handleText} copied to clipboard.`),
+                  () => show(handleText),
+                );
+              } else {
+                show(handleText);
+              }
+            }}
             className="min-h-[40px] rounded-[12px] border border-[#33333a] bg-[#17171a] text-[13.5px] font-bold text-white"
           >
             {es ? "Compartir perfil" : "Share profile"}
@@ -640,33 +727,63 @@ export function Feed({
           ))}
         </div>
 
-        {profileTab === "reposts" && repostedPosts.length === 0 ? (
-          <div className="rounded-[18px] border border-dashed border-[#33333a] p-6 text-center text-sm text-[#a7a7ad]">
-            <b className="mb-1 block text-white">{es ? "Aún sin reposts" : "No reposts yet"}</b>
-            {es ? "Haz repost en Para ti y aparecerá aquí." : "Repost a post in For you and it lands here."}
-          </div>
-        ) : (
-          <div className="grid grid-cols-3 gap-1">
-            {(profileTab === "reposts"
+        {(() => {
+          const tabPosts =
+            profileTab === "reposts"
               ? repostedPosts
               : profileTab === "reels"
-                ? allPosts.filter((p) => p.isReel || p.photo)
-                : allPosts.filter((p) => p.photo)
-            )
-              .slice(0, 9)
-              .map((p) => (
+                ? allPosts.filter((p) => p.isReel)
+                : profileTab === "tagged"
+                  ? allPosts.filter((p) => p.authorHandle === "ark305" || /ark|305/i.test(p.caption))
+                  : [...customPosts, ...allPosts.filter((p) => p.authorHandle === "ark305")];
+          if (tabPosts.length === 0) {
+            return (
+              <div className="rounded-[18px] border border-dashed border-[#33333a] p-6 text-center text-sm text-[#a7a7ad]">
+                <b className="mb-1 block text-white">
+                  {profileTab === "reposts"
+                    ? es
+                      ? "Aún sin reposts"
+                      : "No reposts yet"
+                    : es
+                      ? "Sin elementos en esta pestaña"
+                      : "Nothing in this tab yet"}
+                </b>
+                {profileTab === "reposts"
+                  ? es
+                    ? "Haz repost en Para ti y aparecerá aquí."
+                    : "Repost a post in For you and it lands here."
+                  : es
+                    ? "Publica desde el inicio del feed para verlo aquí."
+                    : "Publish from the feed composer to see it here."}
+              </div>
+            );
+          }
+          return (
+            <div className="grid grid-cols-3 gap-1">
+              {tabPosts.slice(0, 9).map((p) => (
                 <div key={p.id} className="relative aspect-square overflow-hidden bg-[#17171a]">
                   {p.photo ? (
                     <Image src={p.photo} alt={p.authorName} fill className="object-cover" />
                   ) : (
-                    <div className="grid size-full place-items-center p-2 text-center text-[11px] text-[#a7a7ad]">
-                      {p.caption.slice(0, 40)}
+                    <div className="grid size-full place-items-center p-2 text-center text-[11px] leading-snug text-[#f5f5f2]">
+                      {p.caption.slice(0, 72)}
                     </div>
+                  )}
+                  {profileTab === "reels" && (
+                    <span className="absolute right-1.5 bottom-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                      ▶
+                    </span>
+                  )}
+                  {profileTab === "tagged" && (
+                    <span className="absolute bottom-1.5 left-1.5 rounded bg-black/75 px-1.5 py-0.5 text-[9px] font-bold text-white">
+                      @{p.authorHandle}
+                    </span>
                   )}
                 </div>
               ))}
-          </div>
-        )}
+            </div>
+          );
+        })()}
       </div>
     </div>
   );
