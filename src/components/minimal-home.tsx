@@ -262,6 +262,7 @@ export function MinimalHome({
   const { show } = useToast();
 
   const [chatTab, setChatTab] = useState<"ark" | "inbox">("ark");
+  const [inboxUnread, setInboxUnread] = useState(10);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [running, setRunning] = useState(false);
   const [pendingRoute, setPendingRoute] = useState<AiRouteDecision | null>(null);
@@ -520,54 +521,80 @@ export function MinimalHome({
   const isLive = proposal?.mode === "live";
   const livePricingActive = hasLiveSession && arkApiReady;
 
+  const isChatting = Boolean(proposal || pendingRoute || streamedReply);
+
+  const handleNewChat = () => {
+    if (proposal && proposal.status === "awaiting_approval") {
+      const cancelled = cancelProposal(proposal);
+      upsertOperation(cancelled, viewerScope);
+    }
+    saveChatDraft("", viewerScope);
+    clearAttachment();
+    setProposal(null);
+    setPendingRoute(null);
+    setStreamedReply("");
+    setPrompt("");
+  };
+
   return (
-    <div className="flex min-h-[calc(100dvh-124px)] flex-col justify-between gap-12 px-5 pt-7 pb-10">
-      {/* Quiet Top Bar: Wordmark + Honest Mode Pill + ES/EN */}
+    <div className="mx-auto flex min-h-[calc(100dvh-104px)] w-full max-w-[780px] flex-col gap-6 px-5 pt-4 pb-10 lg:max-w-[1100px]">
+      {/* Quiet Top Bar matching ark305-chat.html: Demo · not live pill + New chat + EN/ES */}
       <header className="flex flex-col gap-3">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <span className="font-display text-[17px] font-semibold tracking-[-0.02em] text-white">ARK305</span>
-            <span
-              className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide ${
-                isLive ? "bg-teal/15 text-teal" : "border border-[#c9a24b]/40 bg-[#c9a24b]/10 text-[#c9a24b]"
-              }`}
-            >
-              {isLive ? c.liveBadge : c.demoBadge}
+        <div className="flex items-center justify-between gap-3">
+          <div className="inline-flex min-h-[36px] items-center gap-2 rounded-full border border-[#33333a] px-3 py-1.5 text-[12px] tracking-[0.04em] whitespace-nowrap text-[#a7a7ad]">
+            <i className="block size-[7px] rounded-full bg-[#3ddc84]" aria-hidden />
+            <span>
+              {isLive
+                ? c.liveBadge
+                : locale === "es"
+                  ? "Demo · no en vivo"
+                  : "Demo · not live"}
             </span>
           </div>
 
-          <div className="flex items-center gap-1 rounded-full border border-white/10 bg-white/[0.03] p-0.5 text-[11px] font-semibold">
-            <button
-              type="button"
-              onClick={() => switchLocale("es")}
-              aria-pressed={locale === "es"}
-              className={`rounded-full px-2.5 py-1 transition-colors ${
-                locale === "es" ? "bg-white text-ink" : "text-mute"
-              }`}
-            >
-              ES
-            </button>
-            <button
-              type="button"
-              onClick={() => switchLocale("en")}
-              aria-pressed={locale === "en"}
-              className={`rounded-full px-2.5 py-1 transition-colors ${
-                locale === "en" ? "bg-white text-ink" : "text-mute"
-              }`}
-            >
-              EN
-            </button>
+          <div className="flex items-center gap-2">
+            {isChatting && chatTab === "ark" && (
+              <button
+                type="button"
+                onClick={handleNewChat}
+                className="min-h-[36px] rounded-full border border-[#33333a] px-3.5 text-[13px] font-semibold whitespace-nowrap text-[#f5f5f2] hover:border-[#55555f]"
+              >
+                {locale === "es" ? "Nuevo chat" : "New chat"}
+              </button>
+            )}
+            <div className="flex items-center rounded-full border border-[#33333a] p-[3px] text-[13px] font-semibold" role="group" aria-label="Language">
+              <button
+                type="button"
+                onClick={() => switchLocale("en")}
+                aria-pressed={locale === "en"}
+                className={`min-h-[32px] min-w-[40px] rounded-full px-3 transition-colors ${
+                  locale === "en" ? "bg-white text-[#050505]" : "text-[#a7a7ad]"
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => switchLocale("es")}
+                aria-pressed={locale === "es"}
+                className={`min-h-[32px] min-w-[40px] rounded-full px-3 transition-colors ${
+                  locale === "es" ? "bg-white text-[#050505]" : "text-[#a7a7ad]"
+                }`}
+              >
+                ES
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* Chat mode switch: Ask ARK vs Team Inbox DEMO */}
-        <div className="grid grid-cols-2 gap-1 rounded-full border border-white/12 bg-white/[0.03] p-1 text-xs font-semibold">
+        {/* Centered Chat mode switch: Ask ARK | Inbox + live pink unread badge */}
+        <div className="mx-auto flex w-full max-w-[430px] gap-1 rounded-full border border-[#26262b] bg-[#111113] p-1">
           <button
             type="button"
             onClick={() => setChatTab("ark")}
             aria-pressed={chatTab === "ark"}
-            className={`h-9 rounded-full transition-colors ${
-              chatTab === "ark" ? "bg-white text-black" : "text-mute hover:text-white"
+            className={`min-h-[42px] flex-1 rounded-full text-[14.5px] font-bold transition-colors ${
+              chatTab === "ark" ? "bg-white text-[#050505]" : "text-[#a7a7ad] hover:text-white"
             }`}
           >
             Ask ARK
@@ -576,36 +603,56 @@ export function MinimalHome({
             type="button"
             onClick={() => setChatTab("inbox")}
             aria-pressed={chatTab === "inbox"}
-            className={`flex h-9 items-center justify-center gap-1.5 rounded-full transition-colors ${
-              chatTab === "inbox" ? "bg-white text-black" : "text-mute hover:text-white"
+            className={`flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full text-[14.5px] font-bold transition-colors ${
+              chatTab === "inbox" ? "bg-white text-[#050505]" : "text-[#a7a7ad] hover:text-white"
             }`}
           >
-            <span>Team Inbox</span>
-            <span
-              className={`rounded-full px-1.5 py-0.5 text-[9px] font-bold tracking-wider uppercase ${
-                chatTab === "inbox" ? "bg-black/15 text-black" : "bg-[#c9a24b]/20 text-[#c9a24b]"
-              }`}
-            >
-              DEMO
-            </span>
+            <span>Inbox</span>
+            {inboxUnread > 0 && (
+              <span className="inline-grid h-5 min-w-5 place-items-center rounded-full bg-[#f91880] px-1.5 text-[11px] font-extrabold text-white">
+                {inboxUnread}
+              </span>
+            )}
           </button>
         </div>
       </header>
 
-      <div className={chatTab === "inbox" ? "block" : "hidden"}>
+      <div className={chatTab === "inbox" ? "flex flex-1 flex-col" : "hidden"}>
         <TeamInboxDemo
-          key={locale}
           locale={locale}
-          onRouteToArk={(threadPrompt) => requestRouteApproval(threadPrompt)}
+          onUnreadChange={setInboxUnread}
+          onRouteToArk={(threadPrompt) => {
+            setChatTab("ark");
+            requestRouteApproval(threadPrompt);
+          }}
         />
       </div>
 
-      <div className={chatTab === "ark" ? "flex flex-col gap-12" : "hidden"}>
-      {/* Hero: Generous breathing room, one headline, one input, one WhatsApp CTA */}
-      <section className="flex flex-col gap-6 pt-2">
-        <h1 className="font-display text-[38px] leading-[1.04] font-semibold tracking-[-0.03em] text-white md:text-[46px]">
-          {c.headline}
-        </h1>
+      <div className={chatTab === "ark" ? "mx-auto flex w-full max-w-[740px] flex-col gap-8" : "hidden"}>
+      {/* Exact ark305-chat.html Hero: metallic ARK orb + centered Georgia serif headline + subtitle */}
+      <section className="flex flex-col gap-5 pt-2">
+        {!isChatting && (
+          <div className="flex flex-col items-center text-center">
+            <div
+              aria-hidden
+              className="grid size-12 place-items-center rounded-full text-[13px] font-extrabold tracking-[0.08em] text-[#050505]"
+              style={{
+                background:
+                  "radial-gradient(circle at 35% 30%, #fff 0%, #cfcfcf 34%, #555 68%, #111 100%)",
+              }}
+            >
+              ARK
+            </div>
+            <h1 className="mt-4 font-display text-[clamp(36px,8vw,58px)] leading-[1.02] font-medium tracking-[-0.02em] text-[#f5f5f2]">
+              {c.headline}
+            </h1>
+            <p className="mt-3 max-w-[520px] text-[15.5px] leading-[1.5] text-[#a7a7ad]">
+              {locale === "es"
+                ? "Dile a ARK qué necesitas resuelto. Recibes un plan con precio DEMO, lo apruebas y el trabajo se ejecuta — no solo se conversa."
+                : "Tell ARK what you need done. You get a plan with a DEMO price, approve it, and the work gets finished — not just talked about."}
+            </p>
+          </div>
+        )}
 
         <form
           onSubmit={(e) => {
@@ -614,7 +661,7 @@ export function MinimalHome({
           }}
           className="flex flex-col gap-3"
         >
-          <div className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/[0.04] py-1.5 pr-1.5 pl-2.5 transition-colors focus-within:border-white/35">
+          <div className="flex items-center gap-1.5 rounded-[28px] border border-[#33333a] bg-[#111113] py-2 pr-2.5 pl-3.5 shadow-[0_18px_50px_rgba(0,0,0,0.55)] transition-colors focus-within:border-[#55555f]">
             <input
               ref={fileInputRef}
               type="file"
@@ -694,12 +741,22 @@ export function MinimalHome({
             </div>
           )}
 
+          {!isChatting && (
+            <p className="text-center text-[11.5px] text-[#73737b]">
+              {locale === "es"
+                ? "La memoria está apagada por defecto. Nada se envía ni se cobra en esta demo."
+                : "Memory is off by default. Nothing is dispatched or charged in this demo."}
+            </p>
+          )}
           <button
             type="button"
             onClick={handleWhatsApp}
-            className="flex h-12 w-full items-center justify-center rounded-full bg-white text-[14px] font-semibold tracking-[-0.01em] text-ink transition-opacity hover:opacity-90 active:opacity-80"
+            className="flex min-h-[54px] w-full items-center justify-center gap-2.5 rounded-full bg-white px-5 text-[16px] font-semibold tracking-[-0.01em] text-[#050505] transition-opacity hover:opacity-90 active:opacity-80"
           >
-            {c.whatsappCta}
+            <svg viewBox="0 0 24 24" fill="currentColor" className="size-5" aria-hidden>
+              <path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2Zm5.2 14.2c-.2.6-1.3 1.2-1.8 1.2-.5.1-1 .2-3.4-.7-2.9-1.2-4.7-4.1-4.9-4.3-.1-.2-1.1-1.5-1.1-2.9s.7-2 1-2.3c.2-.3.5-.3.7-.3h.5c.2 0 .4 0 .6.5l.9 2.1c.1.2.1.4 0 .6l-.4.6-.4.5c-.1.1-.3.3-.1.6.2.3.8 1.4 1.8 2.2 1.2 1.1 2.3 1.5 2.6 1.6.3.1.5.1.7-.1l1-1.2c.2-.3.4-.2.7-.1l2.1 1c.3.2.5.3.6.4 0 .1 0 .7-.2 1.3Z" />
+            </svg>
+            <span>{c.whatsappCta}</span>
           </button>
         </form>
       </section>
