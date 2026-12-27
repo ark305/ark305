@@ -120,7 +120,7 @@ export function classifyTaskRoute(
     };
   }
 
-  if (/\b(bundle|paquete|plan|organiza|organize|chef|dinner|cena|suv|driver|chofer|chauffeur|transport|transporte|crm|campaign|campaña|campana|margin|margen|quote|cotiz|proposal|propuesta|book|reserv|schedule|agend|day|día|dia)\b/i.test(q)) {
+  if (/\b(bundle|paquete|organiza|organize|chef|dinner|cena|suv|driver|chofer|chauffeur|transport|transporte|crm|campaign|campaña|campana|margin|margen|quote|cotiz|proposal|propuesta|day|día|dia)\b/i.test(q)) {
     return {
       prompt,
       explicitWorkflow,
