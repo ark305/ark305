@@ -281,6 +281,10 @@ export function MinimalHome({
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        if (params.get("tab") === "inbox") setChatTab("inbox");
+      }
       const targetPrompt = initialPrompt.trim();
       if (targetPrompt) {
         saveChatDraft(targetPrompt, viewerScope);

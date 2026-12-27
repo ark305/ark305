@@ -25,7 +25,7 @@ const PORTAL_ROLES: Record<SuitePortalId, WorkspaceRole[]> = {
   opportunities: ["owner", "employee"],
   dialer: ["owner", "employee"],
   academy: ["owner", "employee", "client"],
-  pos: ["owner", "employee"],
+  pos: ["owner"],
   territory: ["owner", "employee", "client"],
   events: ["owner", "employee", "client"],
 };
@@ -108,7 +108,7 @@ const LAUNCHER_SECTIONS: LauncherApp[][] = [
     { id: "askai", label: "Ask AI", esLabel: "Ask AI", href: "/?view=chat" },
   ],
   [
-    { id: "conversations", label: "Conversations", esLabel: "Conversaciones", href: "/?view=chat" },
+    { id: "conversations", label: "Conversations", esLabel: "Conversaciones", href: "/?view=chat&tab=inbox" },
     { id: "dialer", label: "Dialer", esLabel: "Dialer", portal: "dialer" },
     { id: "contacts", label: "Contacts", esLabel: "Contactos", portal: "contacts" },
     { id: "notifications", label: "Notifications", esLabel: "Actividad", href: "/actividad" },
@@ -116,10 +116,10 @@ const LAUNCHER_SECTIONS: LauncherApp[][] = [
   [
     { id: "pos", label: "POS", esLabel: "POS", portal: "pos" },
     { id: "estimates", label: "Estimates", esLabel: "Cotizaciones" },
-    { id: "invoices", label: "Invoices", esLabel: "Facturas", portal: "pos" },
+    { id: "invoices", label: "Invoices", esLabel: "Facturas", href: "/documentos" },
     { id: "products", label: "Products", esLabel: "Productos", portal: "pos" },
     { id: "opportunities", label: "Opportunities", esLabel: "Oportunidades", portal: "opportunities" },
-    { id: "documents", label: "Documents", esLabel: "Documentos" },
+    { id: "documents", label: "Documents", esLabel: "Documentos", href: "/documentos" },
     { id: "bulk", label: "Bulk Actions", esLabel: "Masivas" },
   ],
   [
@@ -344,7 +344,9 @@ export function PortalesSuiteDemo({
             return (
               <div key={gi} className="grid grid-cols-4 gap-2 sm:grid-cols-6 md:grid-cols-7">
                 {items.map((app) => {
-                  const locked = APP_LOCKS[role].includes(app.id);
+                  const locked =
+                    APP_LOCKS[role].includes(app.id) ||
+                    (app.portal ? !PORTAL_ROLES[app.portal].includes(role) : false);
                   const hidden = Boolean(hiddenApps[app.id]);
                   const isCurrent = Boolean(app.portal && app.portal === active);
                   return (
