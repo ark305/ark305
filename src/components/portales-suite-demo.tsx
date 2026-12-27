@@ -129,14 +129,23 @@ export function PortalesSuiteDemo({
   }, [contactQuery]);
 
   const posTotals = useMemo(() => {
-    let subtotal = 0;
+    let subtotalCents = 0;
     for (const item of POS_CATALOG) {
-      subtotal += item.priceDemo * (cart[item.id] ?? 0);
+      subtotalCents += Math.round(item.priceDemo * 100) * (cart[item.id] ?? 0);
     }
-    const discount = Math.round(subtotal * (discountPct / 100));
-    const taxable = Math.max(0, subtotal - discount);
-    const tax = Math.round(taxable * 0.0875);
-    return { subtotal, discount, tax, total: taxable + tax };
+    const discountCents = Math.round((subtotalCents * discountPct) / 100);
+    const taxableCents = Math.max(0, subtotalCents - discountCents);
+    const taxCents = Math.round(taxableCents * 0.0875);
+    const totalCents = taxableCents + taxCents;
+    const fmt = (cents: number) =>
+      (cents / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    return {
+      subtotal: fmt(subtotalCents),
+      discount: fmt(discountCents),
+      tax: fmt(taxCents),
+      total: fmt(totalCents),
+      totalCents,
+    };
   }, [cart, discountPct]);
 
   const editingOpp = opps.find((o) => o.id === editingOppId) ?? null;
@@ -569,25 +578,25 @@ export function PortalesSuiteDemo({
               <div className="flex flex-col gap-1 rounded-2xl border border-white/12 bg-white/[0.03] p-3.5 text-xs tabular-nums">
                 <div className="flex justify-between text-mute">
                   <span>Subtotal</span>
-                  <span>${posTotals.subtotal.toLocaleString()}</span>
+                  <span>${posTotals.subtotal}</span>
                 </div>
                 <div className="flex justify-between text-mute">
                   <span>{es ? "Descuento" : "Discount"}</span>
-                  <span>−${posTotals.discount.toLocaleString()}</span>
+                  <span>−${posTotals.discount}</span>
                 </div>
                 <div className="flex justify-between text-mute">
                   <span>Tax (8.75% DEMO)</span>
-                  <span>${posTotals.tax.toLocaleString()}</span>
+                  <span>${posTotals.tax}</span>
                 </div>
                 <div className="mt-1 flex justify-between border-t border-white/10 pt-1.5 text-sm font-bold text-white">
                   <span>Total DEMO</span>
-                  <span className="text-[#c9a24b]">${posTotals.total.toLocaleString()}</span>
+                  <span className="text-[#c9a24b]">${posTotals.total}</span>
                 </div>
               </div>
 
               <button
                 type="button"
-                disabled={posTotals.total === 0}
+                disabled={posTotals.totalCents === 0}
                 onClick={() => {
                   const id = `DEMO-${Date.now().toString().slice(-4)}`;
                   setPosReceipt(id);
