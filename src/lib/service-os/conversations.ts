@@ -208,8 +208,28 @@ export function buildContextualQuoteProposal(input: {
 
   const items: ExecutionItem[] = [];
   const wantsPhoto = /\b(photo|photos|photography|photographer|shoot|fotografía|foto|fotos|sesión)\b/i.test(q);
-  const reelsMatch = q.match(/\b(\d+|one|two|three|four|five|uno|dos|tres|cuatro|cinco)\s+(reels?|videos?|clips?)\b/i);
+  const reelsMatch = q.match(
+    /\b(\d+|one|two|three|four|five|uno|dos|tres|cuatro|cinco)\s+(?:reel\s+)?(reels?|videos?|clips?|scripts?|hooks?|guiones?)\b/i,
+  );
+  const rawCount = reelsMatch?.[1]?.toLowerCase();
+  const countMap: Record<string, number> = {
+    one: 1,
+    uno: 1,
+    two: 2,
+    dos: 2,
+    three: 3,
+    tres: 3,
+    four: 4,
+    cuatro: 4,
+    five: 5,
+    cinco: 5,
+  };
+  const requestedCount = Math.max(
+    1,
+    Math.min(5, rawCount ? (countMap[rawCount] ?? (Number.parseInt(rawCount, 10) || 3)) : 3),
+  );
   const wantsReels = Boolean(reelsMatch) || /\b(reels?|video|videos|videographer)\b/i.test(q);
+  const isScriptOnly = intent === "generate_content" && !wantsPhoto;
 
   if (wantsPhoto) {
     items.push({
@@ -232,24 +252,19 @@ export function buildContextualQuoteProposal(input: {
     });
   }
 
-  if (wantsReels) {
-    const rawCount = reelsMatch?.[1]?.toLowerCase();
-    const countMap: Record<string, number> = {
-      one: 1, uno: 1, two: 2, dos: 2, three: 3, tres: 3, four: 4, cuatro: 4, five: 5, cinco: 5,
-    };
-    const count = rawCount ? (countMap[rawCount] ?? (Number.parseInt(rawCount, 10) || 3)) : 3;
+  if (wantsReels && !isScriptOnly) {
     items.push({
       id: `item-reels-${Date.now() + 1}`,
       serviceId: "custom-reels",
       name: es
-        ? `Producción de ${count} Reels verticales`
-        : `${count} Vertical Reels Production`,
+        ? `Producción de ${requestedCount} Reels verticales`
+        : `${requestedCount} Vertical Reels Production`,
       providerName: es ? "Por asignar · filmmaker + edición" : "TBD · filmmaker & editor",
       category: "content",
       marketLabel: area,
       deliverable: es
-        ? `${count} Reels editados (9:16), hooks, subtítulos y entrega lista para publicar`
-        : `${count} edited vertical Reels (9:16), hooks, captions, and publish-ready export`,
+        ? `${requestedCount} Reels editados (9:16), hooks, subtítulos y entrega lista para publicar`
+        : `${requestedCount} edited vertical Reels (9:16), hooks, captions, and publish-ready export`,
       owner: es ? "Equipo de video ARK" : "ARK Video Team",
       slot: es ? "Entrega estimada: 48–72h tras rodaje" : "Est. delivery: 48–72h post-shoot",
       costCents: 0,
@@ -258,7 +273,7 @@ export function buildContextualQuoteProposal(input: {
     });
   }
 
-  if (items.length === 0) {
+  if (items.length === 0 && !isScriptOnly) {
     items.push({
       id: `item-custom-${Date.now()}`,
       serviceId: "custom-request",
@@ -277,38 +292,69 @@ export function buildContextualQuoteProposal(input: {
     });
   }
 
+  const draftTemplates: { format: string; hook: string; caption: string }[] = [
+    {
+      format: es ? "Reel 1 · Hook de propiedad / resultado" : "Reel 1 · Property / outcome hook",
+      hook: es
+        ? `Lo que nadie te muestra de ${context?.location ?? area} en 20 segundos`
+        : `What most people miss in ${context?.location ?? area} — 20s walkthrough`,
+      caption: es
+        ? `Recorrido guiado basado en @${context?.authorHandle ?? "ark305"}. Edita el copy antes de aprobar.`
+        : `Guided walkthrough based on @${context?.authorHandle ?? "ark305"}. Edit copy before approving.`,
+    },
+    {
+      format: es ? "Reel 2 · Detalles y valor clave" : "Reel 2 · Key details & value",
+      hook: es
+        ? "3 detalles que cambian el valor de esta oportunidad"
+        : "3 details that define the value of this opportunity",
+      caption: es
+        ? "Enfoque directo a cliente: ubicación, diferenciadores y llamada a la acción clara."
+        : "Client-first angle: location, differentiators, and clear CTA.",
+    },
+    {
+      format: es ? "Reel 3 · Tour rápido + CTA directa" : "Reel 3 · Quick tour + direct CTA",
+      hook: es
+        ? `¿Vale la pena esto en ${context?.location ?? area}? Mira los datos clave`
+        : `Worth a closer look in ${context?.location ?? area}? Here are the real highlights`,
+      caption: es
+        ? "Cierre directo para agendar visita o pedir disponibilidad con aprobación previa."
+        : "Direct close to schedule a walkthrough or request details with explicit approval.",
+    },
+    {
+      format: es ? "Reel 4 · Comparativa local" : "Reel 4 · Local comparison",
+      hook: es
+        ? `Cómo se compara esta opción frente al resto de ${context?.location ?? area}`
+        : `How this stands out across ${context?.location ?? area}`,
+      caption: es
+        ? "Puntos objetivos sin inventar cifras no confirmadas."
+        : "Objective highlights without inventing unconfirmed figures.",
+    },
+    {
+      format: es ? "Reel 5 · Detrás de cámaras / prueba" : "Reel 5 · Behind the scenes / proof",
+      hook: es
+        ? "Paso a paso de lo que ocurre antes de cerrar"
+        : "Behind the scenes before the deal closes",
+      caption: es
+        ? "Contenido de confianza listo para ajustar y aprobar pieza por pieza."
+        : "Trust-building copy ready to edit and approve piece by piece.",
+    },
+  ];
+
   const contentDrafts: ContentDraft[] =
     intent === "generate_content" || wantsReels
-      ? [
-          {
-            id: `cd-${Date.now()}-1`,
+      ? Array.from({ length: requestedCount }, (_, idx) => {
+          const tpl = draftTemplates[idx % draftTemplates.length];
+          return {
+            id: `cd-${Date.now()}-${idx + 1}`,
             channel: "Instagram Reels",
-            format: es ? "Reel 1 · Hook de propiedad / resultado" : "Reel 1 · Property / outcome hook",
-            hook: es
-              ? `Lo que nadie te muestra de ${context?.location ?? area} en 20 segundos`
-              : `What most people miss in ${context?.location ?? area} — 20s walkthrough`,
-            caption: es
-              ? `Recorrido guiado basado en @${context?.authorHandle ?? "ark305"}. Edita el copy antes de aprobar.`
-              : `Guided walkthrough based on @${context?.authorHandle ?? "ark305"}. Edit copy before approving.`,
+            format: tpl.format,
+            hook: tpl.hook,
+            caption: tpl.caption,
             collabSuggestion: context ? `@${context.authorHandle}` : "@ark305",
             scheduledSlot: es ? "Por confirmar" : "To confirm",
             status: "draft",
-          },
-          {
-            id: `cd-${Date.now()}-2`,
-            channel: "Instagram Reels",
-            format: es ? "Reel 2 · Detalles y valor clave" : "Reel 2 · Key details & value",
-            hook: es
-              ? "3 detalles que cambian el valor de esta oportunidad"
-              : "3 details that define the value of this opportunity",
-            caption: es
-              ? "Enfoque directo a cliente: ubicación, diferenciadores y llamada a la acción clara."
-              : "Client-first angle: location, differentiators, and clear CTA.",
-            collabSuggestion: context ? `@${context.authorHandle}` : "@ark305",
-            scheduledSlot: es ? "Por confirmar" : "To confirm",
-            status: "draft",
-          },
-        ]
+          };
+        })
       : [];
 
   return {
