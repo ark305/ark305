@@ -423,8 +423,7 @@ export function MinimalHome({
         setActiveConv(restoredConv);
         setDetectedIntent(restoredConv.intent);
         setIntentOverridden(Boolean(restoredConv.intentOverridden));
-        const draftToUse = restoredConv.draftText || loadChatDraft(viewerScope);
-        if (draftToUse) setPrompt((prev) => prev || draftToUse);
+        setPrompt(restoredConv.draftText);
         if (restoredConv.operationId) {
           const linked = findOperation(restoredConv.operationId, viewerScope);
           if (linked) setProposal(linked);
@@ -448,7 +447,13 @@ export function MinimalHome({
     const syncFromStorage = () => {
       if (!active) return;
       const ops = loadOperations(viewerScope);
-      setConversations(loadConversations(viewerScope));
+      const latestConvs = loadConversations(viewerScope);
+      setConversations(latestConvs);
+      setActiveConv((prev) => {
+        if (!prev) return prev;
+        const latest = latestConvs.find((cv) => cv.id === prev.id);
+        return latest && latest.updatedAt !== prev.updatedAt ? latest : prev;
+      });
       setProposal((prev) => {
         if (!prev) return prev;
         const latest = ops.find((o) => o.id === prev.id);
@@ -590,18 +595,19 @@ export function MinimalHome({
   };
 
   const selectConversation = (conv: ArkConversation) => {
-    saveActiveConversationId(conv.id, viewerScope);
-    setActiveConv(conv);
-    setDetectedIntent(conv.intent);
-    setIntentOverridden(Boolean(conv.intentOverridden));
-    setPrompt(conv.draftText);
+    const fresh = findConversation(conv.id, viewerScope) ?? conv;
+    saveActiveConversationId(fresh.id, viewerScope);
+    setActiveConv(fresh);
+    setDetectedIntent(fresh.intent);
+    setIntentOverridden(Boolean(fresh.intentOverridden));
+    setPrompt(fresh.draftText);
     setPendingRoute(null);
     setStreamedReply("");
-    setProposal(conv.operationId ? findOperation(conv.operationId, viewerScope) : null);
+    setProposal(fresh.operationId ? findOperation(fresh.operationId, viewerScope) : null);
     window.history.replaceState(
       null,
       "",
-      `/?view=chat&thread=${encodeURIComponent(conv.id)}${conv.operationId ? `&op=${encodeURIComponent(conv.operationId)}` : ""}`,
+      `/?view=chat&thread=${encodeURIComponent(fresh.id)}${fresh.operationId ? `&op=${encodeURIComponent(fresh.operationId)}` : ""}`,
     );
   };
 
@@ -1180,7 +1186,7 @@ export function MinimalHome({
                 if (activeConv) {
                   const updated = { ...activeConv, draftText: nextVal, updatedAt: new Date().toISOString() };
                   setActiveConv(updated);
-                  upsertConversation(updated, viewerScope);
+                  setConversations(upsertConversation(updated, viewerScope));
                 }
               }}
               placeholder={listening ? c.voiceListening : c.inputPlaceholder}
