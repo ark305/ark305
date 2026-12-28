@@ -74,7 +74,7 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
 
   // Explicit service-hiring / production / quote signals take priority (e.g., "photography and three reels")
   const hasServiceHireVerb =
-    /\b(hire|book|quote|request|need|want|schedule|shoot|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
+    /\b(hire|book|quote|request|need|want|schedule|shoot|film|produce|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|grabar|filmar|producir|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
       q,
     );
   const hasPhysicalOrProductionDeliverable =
@@ -144,8 +144,8 @@ export function buildConversationalReply(
       }
       if (asksLocation) {
         return es
-          ? `Ubicación autorizada del post de @${context.authorHandle}: ${locText}. No se muestran direcciones privadas ni datos fuera de la publicación.`
-          : `Authorized location for @${context.authorHandle}'s post: ${locText}. Private addresses and off-post details are not exposed.`;
+          ? `Según el post de @${context.authorHandle}: "${context.caption}" (zona del perfil: ${locText}). No se muestran direcciones privadas ni datos fuera de la publicación.`
+          : `From @${context.authorHandle}'s post: "${context.caption}" (profile area: ${locText}). Private addresses and off-post details are not exposed.`;
       }
       if (asksAuthor) {
         return es
@@ -223,11 +223,20 @@ export function buildContextualQuoteProposal(input: {
     cuatro: 4,
     five: 5,
     cinco: 5,
+    six: 6,
+    seis: 6,
+    seven: 7,
+    siete: 7,
+    eight: 8,
+    ocho: 8,
+    nine: 9,
+    nueve: 9,
+    ten: 10,
+    diez: 10,
   };
-  const requestedCount = Math.max(
-    1,
-    Math.min(5, rawCount ? (countMap[rawCount] ?? (Number.parseInt(rawCount, 10) || 3)) : 3),
-  );
+  const parsedCount = rawCount ? (countMap[rawCount] ?? (Number.parseInt(rawCount, 10) || 3)) : 3;
+  const requestedCount = Math.max(1, parsedCount);
+  const draftCount = Math.min(5, requestedCount);
   const wantsReels = Boolean(reelsMatch) || /\b(reels?|video|videos|videographer)\b/i.test(q);
   const isScriptOnly = intent === "generate_content" && !wantsPhoto;
 
@@ -342,7 +351,7 @@ export function buildContextualQuoteProposal(input: {
 
   const contentDrafts: ContentDraft[] =
     intent === "generate_content" || wantsReels
-      ? Array.from({ length: requestedCount }, (_, idx) => {
+      ? Array.from({ length: draftCount }, (_, idx) => {
           const tpl = draftTemplates[idx % draftTemplates.length];
           return {
             id: `cd-${Date.now()}-${idx + 1}`,
