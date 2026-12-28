@@ -452,7 +452,14 @@ export function MinimalHome({
       setActiveConv((prev) => {
         if (!prev) return prev;
         const latest = latestConvs.find((cv) => cv.id === prev.id);
-        return latest && latest.updatedAt !== prev.updatedAt ? latest : prev;
+        if (latest && latest.updatedAt !== prev.updatedAt) {
+          if (latest.operationId) {
+            const linkedOp = ops.find((o) => o.id === latest.operationId);
+            if (linkedOp) setProposal(linkedOp);
+          }
+          return latest;
+        }
+        return prev;
       });
       setProposal((prev) => {
         if (!prev) return prev;
@@ -537,6 +544,12 @@ export function MinimalHome({
         setPrompt(transcript);
         setPendingRoute(null);
         saveChatDraft(transcript, viewerScope);
+        setActiveConv((prev) => {
+          if (!prev) return prev;
+          const updated = { ...prev, draftText: transcript, updatedAt: new Date().toISOString() };
+          setConversations(upsertConversation(updated, viewerScope));
+          return updated;
+        });
       }
     };
     rec.onerror = () => {
