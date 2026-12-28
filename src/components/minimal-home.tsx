@@ -13,6 +13,21 @@ import {
   type AiRouteId,
 } from "@/lib/service-os/ai-router";
 import {
+  ALL_INTENTS,
+  buildContextualQuoteProposal,
+  buildConversationalReply,
+  createEmptyConversation,
+  detectArkIntent,
+  findConversation,
+  findConversationByOperationId,
+  INTENT_META,
+  loadActiveConversationId,
+  loadConversations,
+  readPendingPostContext,
+  saveActiveConversationId,
+  upsertConversation,
+} from "@/lib/service-os/conversations";
+import {
   approveProposal,
   calculateProposalTotals,
   cancelProposal,
@@ -28,7 +43,14 @@ import {
   saveChatDraft,
   upsertOperation,
 } from "@/lib/service-os/store";
-import type { ContentDraft, ServiceOsProposal, WorkflowKind } from "@/lib/service-os/types";
+import type {
+  ArkConversation,
+  ArkIntent,
+  ContentDraft,
+  PostContext,
+  ServiceOsProposal,
+  WorkflowKind,
+} from "@/lib/service-os/types";
 import { TeamInboxDemo } from "./team-inbox-demo";
 import { useToast } from "./toast";
 
@@ -251,24 +273,37 @@ type BrowserSpeechRecognition = {
 export function MinimalHome({
   locale,
   viewerScope,
+  homeStart = "ai",
   initialPrompt = "",
   initialTab = "ark",
+  initialOpId = "",
+  initialThreadId = "",
+  initialPostId = "",
 }: {
   locale: Locale;
   viewerScope: string;
+  homeStart?: "ai" | "feed";
   initialPrompt?: string;
   initialTab?: "ark" | "inbox";
+  initialOpId?: string;
+  initialThreadId?: string;
+  initialPostId?: string;
 }) {
   const c = COPY[locale];
   const router = useRouter();
   const { show } = useToast();
 
   const [chatTab, setChatTab] = useState<"ark" | "inbox">(initialTab);
+  const [defaultHome, setDefaultHome] = useState<"ai" | "feed">(homeStart);
   const [inboxUnread, setInboxUnread] = useState(10);
   const [prompt, setPrompt] = useState(initialPrompt);
   const [running, setRunning] = useState(false);
   const [pendingRoute, setPendingRoute] = useState<AiRouteDecision | null>(null);
   const [proposal, setProposal] = useState<ServiceOsProposal | null>(null);
+  const [conversations, setConversations] = useState<ArkConversation[]>([]);
+  const [activeConv, setActiveConv] = useState<ArkConversation | null>(null);
+  const [detectedIntent, setDetectedIntent] = useState<ArkIntent>("hire_service");
+  const [intentOverridden, setIntentOverridden] = useState(false);
   const [hasLiveSession, setHasLiveSession] = useState(false);
   const [streamedReply, setStreamedReply] = useState("");
   const [listening, setListening] = useState(false);
@@ -293,18 +328,115 @@ export function MinimalHome({
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
+      const savedConvs = loadConversations(viewerScope);
+      setConversations(savedConvs);
+
+      // 1. Contextual Feed post handoff: open thread with authorized post context without forcing a quote
+      if (initialPostId) {
+        const pendingCtx = readPendingPostContext(initialPostId);
+        const existingForPost = savedConvs.find((cv) => cv.context?.postId === initialPostId);
+        const target =
+          existingForPost ??
+          createEmptyConversation(
+            pendingCtx ?? {
+              postId: initialPostId,
+              authorHandle: "ark305",
+              authorName: "ARK305",
+              caption:
+                locale === "es"
+                  ? "Contexto autorizado del post seleccionado."
+                  : "Authorized context from the selected post.",
+            },
+            locale,
+          );
+        const updatedList = upsertConversation(target, viewerScope);
+        saveActiveConversationId(target.id, viewerScope);
+        setConversations(updatedList);
+        setActiveConv(target);
+        setDetectedIntent(target.intent);
+        setIntentOverridden(Boolean(target.intentOverridden));
+        setPrompt(target.draftText);
+        setProposal(target.operationId ? findOperation(target.operationId, viewerScope) : null);
+        window.history.replaceState(
+          null,
+          "",
+          `/?view=chat&thread=${encodeURIComponent(target.id)}${target.operationId ? `&op=${encodeURIComponent(target.operationId)}` : ""}`,
+        );
+        return;
+      }
+
+      // 2. Reopen specific quote/draft from Activity by unique ID
+      if (initialOpId || initialThreadId) {
+        const op = initialOpId ? findOperation(initialOpId, viewerScope) : null;
+        const conv =
+          (initialThreadId ? findConversation(initialThreadId, viewerScope) : null) ??
+          (op ? findConversationByOperationId(op.id, viewerScope) : null);
+        if (conv) {
+          saveActiveConversationId(conv.id, viewerScope);
+          setActiveConv(conv);
+          setDetectedIntent(conv.intent);
+          setIntentOverridden(Boolean(conv.intentOverridden));
+          setPrompt(conv.draftText);
+        } else if (op) {
+          const restored = createEmptyConversation(op.postContext, locale);
+          restored.title = op.prompt.slice(0, 60);
+          restored.intent = op.intent ?? "hire_service";
+          restored.operationId = op.id;
+          const updatedList = upsertConversation(restored, viewerScope);
+          saveActiveConversationId(restored.id, viewerScope);
+          setConversations(updatedList);
+          setActiveConv(restored);
+          setDetectedIntent(restored.intent);
+        }
+        if (op) {
+          setProposal(op);
+        }
+        return;
+      }
+
+      // 3. Explicit query prompt (?q=...)
       const targetPrompt = initialPrompt.trim();
       if (targetPrompt) {
         saveChatDraft(targetPrompt, viewerScope);
+        const nextIntent = detectArkIntent(targetPrompt);
+        setDetectedIntent(nextIntent);
+        const fresh = createEmptyConversation(undefined, locale);
+        fresh.title = targetPrompt.slice(0, 60);
+        fresh.draftText = targetPrompt;
+        fresh.intent = nextIntent;
+        const updatedList = upsertConversation(fresh, viewerScope);
+        saveActiveConversationId(fresh.id, viewerScope);
+        setConversations(updatedList);
+        setActiveConv(fresh);
+        const matchingOp = loadOperations(viewerScope).find(
+          (o) => o.status === "awaiting_approval" && o.prompt.trim() === targetPrompt,
+        );
+        if (matchingOp) setProposal(matchingOp);
+        return;
+      }
+
+      // 4. Continuity across Feed / Chat / Calendar / Goals / Portals: restore active conversation
+      const activeId = loadActiveConversationId(viewerScope);
+      const restoredConv =
+        (activeId ? savedConvs.find((cv) => cv.id === activeId) : null) ?? savedConvs[0] ?? null;
+      if (restoredConv) {
+        setActiveConv(restoredConv);
+        setDetectedIntent(restoredConv.intent);
+        setIntentOverridden(Boolean(restoredConv.intentOverridden));
+        const draftToUse = restoredConv.draftText || loadChatDraft(viewerScope);
+        if (draftToUse) setPrompt((prev) => prev || draftToUse);
+        if (restoredConv.operationId) {
+          const linked = findOperation(restoredConv.operationId, viewerScope);
+          if (linked) setProposal(linked);
+        }
       } else {
         const savedDraft = loadChatDraft(viewerScope);
-        if (savedDraft) setPrompt((prev) => prev || savedDraft);
-      }
-      const pending = loadOperations(viewerScope).find(
-        (o) => o.status === "awaiting_approval" && (!targetPrompt || o.prompt.trim() === targetPrompt),
-      );
-      if (pending) {
-        setProposal((prev) => prev ?? pending);
+        if (savedDraft) {
+          setPrompt((prev) => prev || savedDraft);
+          setDetectedIntent(detectArkIntent(savedDraft));
+        }
+        const pending = loadOperations(viewerScope).find((o) => o.status === "awaiting_approval");
+        if (pending) setProposal((prev) => prev ?? pending);
       }
     });
     // Live mode requires BOTH configured API and a real authenticated session — never env alone.
@@ -316,6 +448,7 @@ export function MinimalHome({
     const syncFromStorage = () => {
       if (!active) return;
       const ops = loadOperations(viewerScope);
+      setConversations(loadConversations(viewerScope));
       setProposal((prev) => {
         if (!prev) return prev;
         const latest = ops.find((o) => o.id === prev.id);
@@ -330,7 +463,7 @@ export function MinimalHome({
       recognitionRef.current?.stop();
       if (previewUrlRef.current) URL.revokeObjectURL(previewUrlRef.current);
     };
-  }, [viewerScope, initialPrompt]);
+  }, [viewerScope, initialPrompt, initialOpId, initialThreadId, initialPostId, locale]);
 
   const startStreamReply = (fullText: string) => {
     if (streamTimerRef.current) clearInterval(streamTimerRef.current);
@@ -422,12 +555,108 @@ export function MinimalHome({
     router.refresh();
   };
 
+  const switchDefaultHome = (next: "ai" | "feed") => {
+    if (next === defaultHome) return;
+    setDefaultHome(next);
+    savePref("home", next);
+    show(
+      locale === "es"
+        ? next === "feed"
+          ? "Inicio predeterminado: Feed"
+          : "Inicio predeterminado: Chat"
+        : next === "feed"
+          ? "Default home set to Feed"
+          : "Default home set to Chat",
+    );
+  };
+
+  const ensureActiveConv = (context?: PostContext): ArkConversation => {
+    if (activeConv) return activeConv;
+    const fresh = createEmptyConversation(context, locale);
+    const updatedList = upsertConversation(fresh, viewerScope);
+    saveActiveConversationId(fresh.id, viewerScope);
+    setConversations(updatedList);
+    setActiveConv(fresh);
+    return fresh;
+  };
+
+  const persistConv = (next: ArkConversation) => {
+    const stamped = { ...next, updatedAt: new Date().toISOString() };
+    const updatedList = upsertConversation(stamped, viewerScope);
+    saveActiveConversationId(stamped.id, viewerScope);
+    setConversations(updatedList);
+    setActiveConv(stamped);
+    return stamped;
+  };
+
+  const selectConversation = (conv: ArkConversation) => {
+    saveActiveConversationId(conv.id, viewerScope);
+    setActiveConv(conv);
+    setDetectedIntent(conv.intent);
+    setIntentOverridden(Boolean(conv.intentOverridden));
+    setPrompt(conv.draftText);
+    setPendingRoute(null);
+    setStreamedReply("");
+    setProposal(conv.operationId ? findOperation(conv.operationId, viewerScope) : null);
+    window.history.replaceState(
+      null,
+      "",
+      `/?view=chat&thread=${encodeURIComponent(conv.id)}${conv.operationId ? `&op=${encodeURIComponent(conv.operationId)}` : ""}`,
+    );
+  };
+
+  const handleIntentOverride = (nextIntent: ArkIntent) => {
+    setDetectedIntent(nextIntent);
+    setIntentOverridden(true);
+    if (activeConv) {
+      persistConv({ ...activeConv, intent: nextIntent, intentOverridden: true });
+    }
+  };
+
   const requestRouteApproval = (text: string, explicitWorkflow?: WorkflowKind) => {
     const trimmed = text.trim();
     if (!trimmed) return;
     setChatTab("ark");
     setPrompt(trimmed);
     saveChatDraft(trimmed, viewerScope);
+
+    const conv = ensureActiveConv();
+    const resolvedIntent: ArkIntent = explicitWorkflow
+      ? explicitWorkflow === "content_strategy"
+        ? "generate_content"
+        : "hire_service"
+      : intentOverridden
+        ? detectedIntent
+        : detectArkIntent(trimmed, conv.context);
+
+    setDetectedIntent(resolvedIntent);
+
+    // For Analyze Info or Business Task (when not explicitly tapping a priced package),
+    // answer directly in the conversation without forcing a DEMO-priced quote or plan!
+    if (!explicitWorkflow && (resolvedIntent === "analyze_info" || resolvedIntent === "business_task")) {
+      const now = new Date().toISOString();
+      const reply = buildConversationalReply(trimmed, resolvedIntent, conv.context, locale);
+      const updatedConv = persistConv({
+        ...conv,
+        title: conv.messages.length === 0 && !conv.context ? trimmed.slice(0, 60) : conv.title,
+        intent: resolvedIntent,
+        intentOverridden,
+        draftText: "",
+        messages: [
+          ...conv.messages,
+          { id: `m-u-${Date.now()}`, role: "user", text: trimmed, at: now, intent: resolvedIntent },
+          { id: `m-a-${Date.now() + 1}`, role: "assistant", text: reply, at: now, intent: resolvedIntent },
+        ],
+      });
+      setPrompt("");
+      saveChatDraft("", viewerScope);
+      setPendingRoute(null);
+      setIntentOverridden(false);
+      setActiveConv(updatedConv);
+      startStreamReply(reply);
+      return;
+    }
+
     const decision = classifyTaskRoute(trimmed, locale, explicitWorkflow);
     setPendingRoute(decision);
   };
@@ -484,21 +713,84 @@ export function MinimalHome({
             : explicitWorkflow;
 
       const prefs = loadMemoryPrefs(viewerScope) ?? DEFAULT_PREFS;
-      const result = await runOrchestration({
-        prompt: contextPrompt,
-        workflow: routeWorkflow,
-        marketId: prefs.marketId,
-        locale,
-        marginPct: explicitWorkflow === "commercial_bundle" ? 0 : prefs.defaultMarginPct,
-        signal: controller.signal,
-      });
+      const conv = ensureActiveConv();
+      const resolvedIntent: ArkIntent = explicitWorkflow
+        ? explicitWorkflow === "content_strategy"
+          ? "generate_content"
+          : "hire_service"
+        : intentOverridden
+          ? detectedIntent
+          : detectArkIntent(trimmed, conv.context);
+
+      // When asking for custom services (e.g., photography + 3 reels) or quoting from a post context
+      // without fixed catalog pricing, build an editable quote clearly labeled UNCONFIRMED.
+      const asksCustomProduction =
+        /\b(photography|photographer|photo|photos|reels?|videographer|shoot|fotografía|fotos|sesión)\b/i.test(
+          trimmed,
+        );
+      const useContextualQuote = !explicitWorkflow && (Boolean(conv.context) || asksCustomProduction);
+
+      let result: ServiceOsProposal;
+      if (useContextualQuote) {
+        result = buildContextualQuoteProposal({
+          prompt: contextPrompt,
+          intent: resolvedIntent,
+          context: conv.context,
+          locale,
+          marketId: prefs.marketId,
+          marketLabel: conv.context?.location ?? prefs.marketId,
+          mode: hasLiveSession && arkApiReady ? "live" : "demo",
+          conversationId: conv.id,
+          marginPct: prefs.defaultMarginPct,
+        });
+      } else {
+        const orchestrated = await runOrchestration({
+          prompt: contextPrompt,
+          workflow: routeWorkflow,
+          marketId: prefs.marketId,
+          locale,
+          marginPct: explicitWorkflow === "commercial_bundle" ? 0 : prefs.defaultMarginPct,
+          signal: controller.signal,
+        });
+        result = {
+          ...orchestrated,
+          intent: resolvedIntent,
+          conversationId: conv.id,
+          postContext: conv.context,
+        };
+      }
       if (controller.signal.aborted) return;
       upsertOperation(result, viewerScope);
       setProposal(result);
+
+      const totalsSummary = calculateProposalTotals(result);
       const replySummary =
         locale === "es"
-          ? `${routePrefix}Listo — armé un plan en ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} servicios` : `${result.contentDrafts.length} piezas`}). Revísalo, edita lo que quieras y aprueba solo cuando estés listo.`
-          : `${routePrefix}Ready — I built a plan in ${result.marketLabel} (${result.items.length > 0 ? `${result.items.length} services` : `${result.contentDrafts.length} drafts`}). Review, edit anything, and approve only when ready.`;
+          ? `${routePrefix}Armé una cotización editable (ID: ${result.id}) en ${result.marketLabel}${totalsSummary.hasUnconfirmed ? " — los precios desconocidos están marcados SIN CONFIRMAR" : ""}. Edita lo que necesites; nada se envía ni se reserva sin tu aprobación.`
+          : `${routePrefix}I built an editable quote (ID: ${result.id}) in ${result.marketLabel}${totalsSummary.hasUnconfirmed ? " — unknown pricing is clearly labeled UNCONFIRMED" : ""}. Edit anything you need; nothing is sent or booked without your approval.`;
+
+      const now = new Date().toISOString();
+      persistConv({
+        ...conv,
+        title: conv.messages.length === 0 && !conv.context ? trimmed.slice(0, 60) : conv.title,
+        intent: resolvedIntent,
+        intentOverridden,
+        draftText: "",
+        operationId: result.id,
+        messages: [
+          ...conv.messages,
+          { id: `m-u-${Date.now()}`, role: "user", text: trimmed, at: now, intent: resolvedIntent },
+          { id: `m-a-${Date.now() + 1}`, role: "assistant", text: replySummary, at: now, intent: resolvedIntent },
+        ],
+      });
+      setPrompt("");
+      saveChatDraft("", viewerScope);
+      setIntentOverridden(false);
+      window.history.replaceState(
+        null,
+        "",
+        `/?view=chat&thread=${encodeURIComponent(conv.id)}&op=${encodeURIComponent(result.id)}`,
+      );
       startStreamReply(replySummary);
     } finally {
       if (!controller.signal.aborted) setRunning(false);
@@ -533,19 +825,34 @@ export function MinimalHome({
   const isLive = proposal?.mode === "live";
   const livePricingActive = hasLiveSession && arkApiReady;
 
-  const isChatting = Boolean(proposal || pendingRoute || streamedReply);
+  const isChatting = Boolean(
+    proposal || pendingRoute || streamedReply || activeConv?.context || (activeConv && activeConv.messages.length > 0),
+  );
 
+  // New Chat NEVER cancels an existing quote — preserves independent threads & drafts in Activity.
   const handleNewChat = () => {
-    if (proposal && proposal.status === "awaiting_approval") {
-      const cancelled = cancelProposal(proposal);
-      upsertOperation(cancelled, viewerScope);
+    if (activeConv) {
+      persistConv({ ...activeConv, draftText: prompt });
     }
+    const fresh = createEmptyConversation(undefined, locale);
+    const updatedList = upsertConversation(fresh, viewerScope);
+    saveActiveConversationId(fresh.id, viewerScope);
+    setConversations(updatedList);
+    setActiveConv(fresh);
+    setDetectedIntent("hire_service");
+    setIntentOverridden(false);
     saveChatDraft("", viewerScope);
     clearAttachment();
     setProposal(null);
     setPendingRoute(null);
     setStreamedReply("");
     setPrompt("");
+    window.history.replaceState(null, "", `/?view=chat&thread=${encodeURIComponent(fresh.id)}`);
+    show(
+      locale === "es"
+        ? "Nuevo chat iniciado — tus borradores anteriores siguen guardados en Activity."
+        : "New chat started — your previous drafts remain saved in Activity.",
+    );
   };
 
   return (
@@ -564,14 +871,40 @@ export function MinimalHome({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <div
+              className="hidden items-center rounded-full border border-[#33333a] p-[3px] text-[11.5px] font-semibold sm:flex"
+              role="group"
+              aria-label={locale === "es" ? "Pantalla de inicio predeterminada" : "Default home screen"}
+            >
+              <button
+                type="button"
+                onClick={() => switchDefaultHome("ai")}
+                aria-pressed={defaultHome === "ai"}
+                className={`min-h-[30px] rounded-full px-2.5 transition-colors ${
+                  defaultHome === "ai" ? "bg-[#c9a24b] text-[#050505]" : "text-[#a7a7ad] hover:text-white"
+                }`}
+              >
+                {locale === "es" ? "Inicio: Chat" : "Home: Chat"}
+              </button>
+              <button
+                type="button"
+                onClick={() => switchDefaultHome("feed")}
+                aria-pressed={defaultHome === "feed"}
+                className={`min-h-[30px] rounded-full px-2.5 transition-colors ${
+                  defaultHome === "feed" ? "bg-[#c9a24b] text-[#050505]" : "text-[#a7a7ad] hover:text-white"
+                }`}
+              >
+                {locale === "es" ? "Inicio: Feed" : "Home: Feed"}
+              </button>
+            </div>
             {isChatting && chatTab === "ark" && (
               <button
                 type="button"
                 onClick={handleNewChat}
-                className="min-h-[36px] rounded-full border border-[#33333a] px-3.5 text-[13px] font-semibold whitespace-nowrap text-[#f5f5f2] hover:border-[#55555f]"
+                className="min-h-[36px] rounded-full border border-[#c9a24b]/45 bg-[#c9a24b]/10 px-3.5 text-[13px] font-semibold whitespace-nowrap text-[#d9bc75] hover:border-[#c9a24b]"
               >
-                {locale === "es" ? "Nuevo chat" : "New chat"}
+                + {locale === "es" ? "Nuevo chat" : "New chat"}
               </button>
             )}
             <div className="flex items-center rounded-full border border-[#33333a] p-[3px] text-[13px] font-semibold" role="group" aria-label="Language">
@@ -640,7 +973,149 @@ export function MinimalHome({
         />
       </div>
 
-      <div className={chatTab === "ark" ? "mx-auto flex w-full max-w-[740px] flex-col gap-8" : "hidden"}>
+      <div className={chatTab === "ark" ? "mx-auto flex w-full max-w-[740px] flex-col gap-6" : "hidden"}>
+      {/* Mobile Default Home switcher (Chat / Feed) + Multi-conversation thread switcher */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div
+          className="flex items-center rounded-full border border-[#26262b] bg-[#111113] p-[3px] text-[11.5px] font-semibold sm:hidden"
+          role="group"
+          aria-label={locale === "es" ? "Pantalla de inicio predeterminada" : "Default home screen"}
+        >
+          <button
+            type="button"
+            onClick={() => switchDefaultHome("ai")}
+            aria-pressed={defaultHome === "ai"}
+            className={`min-h-[28px] rounded-full px-2.5 transition-colors ${
+              defaultHome === "ai" ? "bg-[#c9a24b] text-[#050505]" : "text-[#a7a7ad]"
+            }`}
+          >
+            {locale === "es" ? "Inicio: Chat" : "Home: Chat"}
+          </button>
+          <button
+            type="button"
+            onClick={() => switchDefaultHome("feed")}
+            aria-pressed={defaultHome === "feed"}
+            className={`min-h-[28px] rounded-full px-2.5 transition-colors ${
+              defaultHome === "feed" ? "bg-[#c9a24b] text-[#050505]" : "text-[#a7a7ad]"
+            }`}
+          >
+            {locale === "es" ? "Inicio: Feed" : "Home: Feed"}
+          </button>
+        </div>
+
+        {conversations.length > 0 && (
+          <div className="no-scrollbar flex max-w-full items-center gap-1.5 overflow-x-auto">
+            {conversations.slice(0, 5).map((cv) => {
+              const active = activeConv?.id === cv.id;
+              return (
+                <button
+                  key={cv.id}
+                  type="button"
+                  onClick={() => selectConversation(cv)}
+                  className={`min-h-[30px] max-w-[190px] shrink-0 truncate rounded-full border px-3 text-[11.5px] font-semibold transition-colors ${
+                    active
+                      ? "border-[#c9a24b]/65 bg-[#c9a24b]/15 text-[#f5f5f2]"
+                      : "border-[#26262b] bg-[#111113] text-[#a7a7ad] hover:border-[#44444c] hover:text-white"
+                  }`}
+                >
+                  {cv.title}
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* Authorized Post Context Card (when opened from a Feed post) */}
+      {activeConv?.context && (
+        <section
+          aria-label={locale === "es" ? "Contexto autorizado del post" : "Authorized post context"}
+          className="flex flex-col gap-2.5 rounded-[22px] border border-[#c9a24b]/40 bg-[#111113] p-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#c9a24b]/45 bg-[#c9a24b]/12 px-2.5 py-0.5 text-[10.5px] font-bold tracking-wide text-[#d9bc75] uppercase">
+              <span>✦</span>
+              <span>{locale === "es" ? "Contexto autorizado del post" : "Authorized post context"}</span>
+            </span>
+            <span className="text-[11px] text-[#a7a7ad]">
+              {activeConv.context.priceLabel
+                ? activeConv.context.priceLabel
+                : locale === "es"
+                  ? "Precio: SIN CONFIRMAR"
+                  : "Pricing: UNCONFIRMED"}
+            </span>
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[13px]">
+            <b className="text-[#f5f5f2]">{activeConv.context.authorName}</b>
+            <span className="text-[#a7a7ad]">@{activeConv.context.authorHandle}</span>
+            {activeConv.context.location && (
+              <span className="text-[#c9a24b]">· {activeConv.context.location}</span>
+            )}
+          </div>
+          <p className="text-[13.5px] leading-relaxed text-[#d7d7dc]">{activeConv.context.caption}</p>
+          <div className="flex flex-wrap gap-1.5 pt-1">
+            {[
+              {
+                label: locale === "es" ? "Analizar este post" : "Tell me about this post",
+                text:
+                  locale === "es"
+                    ? "Cuéntame sobre este listado y qué incluye exactamente."
+                    : "Tell me about this listing and what details are visible.",
+              },
+              {
+                label: locale === "es" ? "Cotizar fotografía + 3 Reels" : "Request photography + 3 Reels",
+                text:
+                  locale === "es"
+                    ? "Necesito fotografía profesional y tres reels para esta propiedad."
+                    : "I need photography and three reels for this property.",
+              },
+              {
+                label: locale === "es" ? "Guiones de contenido" : "Draft 3 reel hooks",
+                text:
+                  locale === "es"
+                    ? "Escribe 3 guiones y captions de Reels para este post."
+                    : "Write 3 Reel scripts and captions for this post.",
+              },
+            ].map((chip) => (
+              <button
+                key={chip.label}
+                type="button"
+                onClick={() => requestRouteApproval(chip.text)}
+                className="rounded-full border border-[#33333a] bg-[#17171a] px-3 py-1.5 text-[11.5px] font-semibold text-[#f5f5f2] hover:border-[#c9a24b]/60"
+              >
+                {chip.label}
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* Conversation History (persisted per thread) */}
+      {activeConv && activeConv.messages.length > 0 && (
+        <section aria-label={locale === "es" ? "Historial de conversación" : "Conversation history"} className="flex flex-col gap-2.5">
+          {activeConv.messages.map((msg) => (
+            <div
+              key={msg.id}
+              className={`rounded-[18px] px-4 py-3 text-[13.5px] leading-relaxed whitespace-pre-line ${
+                msg.role === "user"
+                  ? "ml-auto max-w-[88%] border border-[#33333a] bg-[#17171a] text-[#f5f5f2]"
+                  : "mr-auto max-w-[94%] border border-[#26262b] bg-[#111113] text-[#d7d7dc]"
+              }`}
+            >
+              <div className="mb-1 flex items-center gap-2 text-[10.5px] font-semibold text-[#8a8a93]">
+                <span>{msg.role === "user" ? (locale === "es" ? "Tú" : "You") : "ARK AI"}</span>
+                {msg.intent && (
+                  <span className="rounded-full border border-[#c9a24b]/30 px-2 py-0.5 text-[9.5px] text-[#d9bc75]">
+                    {INTENT_META[msg.intent].short[locale]}
+                  </span>
+                )}
+              </div>
+              {msg.text}
+            </div>
+          ))}
+        </section>
+      )}
+
       {/* Exact ark305-chat.html Hero: metallic ARK orb + centered Georgia serif headline + subtitle */}
       <section className="flex flex-col gap-5 pt-2">
         {!isChatting && (
@@ -695,9 +1170,18 @@ export function MinimalHome({
               type="text"
               value={prompt}
               onChange={(e) => {
-                setPrompt(e.target.value);
+                const nextVal = e.target.value;
+                setPrompt(nextVal);
                 setPendingRoute(null);
-                saveChatDraft(e.target.value, viewerScope);
+                saveChatDraft(nextVal, viewerScope);
+                if (!intentOverridden) {
+                  setDetectedIntent(detectArkIntent(nextVal, activeConv?.context));
+                }
+                if (activeConv) {
+                  const updated = { ...activeConv, draftText: nextVal, updatedAt: new Date().toISOString() };
+                  setActiveConv(updated);
+                  upsertConversation(updated, viewerScope);
+                }
               }}
               placeholder={listening ? c.voiceListening : c.inputPlaceholder}
               aria-label={c.inputPlaceholder}
@@ -752,6 +1236,31 @@ export function MinimalHome({
               </button>
             </div>
           )}
+
+          {/* Detected Intent Bar (user-visible & correctable across all 4 intent types) */}
+          <div className="flex flex-wrap items-center gap-1.5 rounded-[18px] border border-[#26262b] bg-[#111113]/85 px-3 py-2">
+            <span className="mr-1 text-[11px] font-semibold text-[#8a8a93]">
+              {locale === "es" ? "Intención detectada:" : "Detected intent:"}
+            </span>
+            {ALL_INTENTS.map((intentKey) => {
+              const selected = detectedIntent === intentKey;
+              return (
+                <button
+                  key={intentKey}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => handleIntentOverride(intentKey)}
+                  className={`min-h-[28px] rounded-full px-2.5 text-[11px] font-semibold transition-colors ${
+                    selected
+                      ? "bg-[#c9a24b] text-[#050505]"
+                      : "border border-[#33333a] bg-[#17171a] text-[#a7a7ad] hover:border-[#55555f] hover:text-white"
+                  }`}
+                >
+                  {INTENT_META[intentKey].label[locale]}
+                </button>
+              );
+            })}
+          </div>
 
           {!isChatting && (
             <p className="text-center text-[11.5px] text-[#73737b]">
@@ -878,47 +1387,84 @@ export function MinimalHome({
         </div>
       )}
 
-      {/* Active Proposal (only rendered after an intent or package tap) */}
+      {/* Active Proposal (editable quote/draft with unique ID & UNCONFIRMED pricing honesty) */}
       {proposal && totals && (
-        <section className="flex flex-col gap-4 rounded-[24px] border border-white/12 bg-white/[0.03] p-5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-white">{c.statusLabels[proposal.status]}</span>
-            <span className="rounded-full border border-white/12 px-2 py-0.5 text-[10px] font-semibold text-mute">
-              {proposal.mode === "live" ? c.liveBadge : c.demoBadge}
-            </span>
+        <section className="flex flex-col gap-4 rounded-[24px] border border-[#c9a24b]/35 bg-[#111113] p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-semibold text-white">{c.statusLabels[proposal.status]}</span>
+              <span className="rounded-md border border-white/10 bg-black/50 px-2 py-0.5 font-mono text-[10.5px] text-[#a7a7ad]">
+                ID: {proposal.id}
+              </span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              {totals.hasUnconfirmed && (
+                <span className="rounded-full border border-[#c9a24b]/60 bg-[#c9a24b]/15 px-2.5 py-0.5 text-[10px] font-extrabold tracking-wide text-[#d9bc75]">
+                  {locale === "es" ? "PRECIO SIN CONFIRMAR" : "UNCONFIRMED"}
+                </span>
+              )}
+              <span className="rounded-full border border-white/12 px-2 py-0.5 text-[10px] font-semibold text-mute">
+                {proposal.mode === "live" ? c.liveBadge : c.demoBadge}
+              </span>
+            </div>
           </div>
 
           {proposal.items.length > 0 && (
             <div className="flex flex-col divide-y divide-white/8">
-              {proposal.items.map((item) => (
-                <label key={item.id} className="flex cursor-pointer items-start justify-between gap-3 py-2.5">
-                  <div className="flex items-start gap-2.5">
-                    <input
-                      type="checkbox"
-                      checked={item.included}
-                      disabled={proposal.status !== "awaiting_approval"}
-                      onChange={() =>
-                        mutateProposal((cur) => ({
-                          ...cur,
-                          items: cur.items.map((x) => (x.id === item.id ? { ...x, included: !x.included } : x)),
-                        }))
-                      }
-                      className="mt-0.5 size-4 accent-white"
-                    />
-                    <div className="flex flex-col gap-0.5">
-                      <span className={`text-[13px] font-medium ${item.included ? "text-white" : "text-mute line-through"}`}>
-                        {item.name}
-                      </span>
-                      <span className="text-[11px] text-mute">
-                        {item.providerName} · {item.slot}
-                      </span>
+              {proposal.items.map((item) => {
+                const isUnconfirmed = item.pricingStatus === "unconfirmed" || item.costCents === 0;
+                return (
+                  <div key={item.id} className="flex items-start justify-between gap-3 py-3">
+                    <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                      <input
+                        type="checkbox"
+                        checked={item.included}
+                        disabled={proposal.status !== "awaiting_approval"}
+                        aria-label={item.name}
+                        onChange={() =>
+                          mutateProposal((cur) => ({
+                            ...cur,
+                            items: cur.items.map((x) => (x.id === item.id ? { ...x, included: !x.included } : x)),
+                          }))
+                        }
+                        className="mt-1 size-4 shrink-0 accent-[#c9a24b]"
+                      />
+                      <div className="flex min-w-0 flex-1 flex-col gap-1">
+                        <span className={`text-[13.5px] font-semibold ${item.included ? "text-white" : "text-mute line-through"}`}>
+                          {item.name}
+                        </span>
+                        <span className="text-[11px] text-mute">
+                          {item.providerName} · {item.slot}
+                        </span>
+                        <input
+                          type="text"
+                          value={item.deliverable}
+                          disabled={proposal.status !== "awaiting_approval"}
+                          aria-label={locale === "es" ? "Editar entregable" : "Edit deliverable"}
+                          onChange={(e) =>
+                            mutateProposal((cur) => ({
+                              ...cur,
+                              items: cur.items.map((x) =>
+                                x.id === item.id ? { ...x, deliverable: e.target.value } : x,
+                              ),
+                            }))
+                          }
+                          className="mt-0.5 w-full rounded-[10px] border border-white/10 bg-black/35 px-2.5 py-1.5 text-[13px] text-[#d7d7dc] outline-none focus:border-[#c9a24b]/60 disabled:opacity-65"
+                        />
+                      </div>
                     </div>
+                    <span className="shrink-0 pt-0.5 text-[12px] font-bold tabular-nums">
+                      {isUnconfirmed ? (
+                        <span className="rounded-full border border-[#c9a24b]/60 bg-[#c9a24b]/15 px-2.5 py-1 text-[10.5px] font-extrabold text-[#d9bc75]">
+                          {locale === "es" ? "SIN CONFIRMAR" : "UNCONFIRMED"}
+                        </span>
+                      ) : (
+                        <span className="text-cream">{formatCents(item.costCents, "USD", locale)}</span>
+                      )}
+                    </span>
                   </div>
-                  <span className="shrink-0 text-[13px] font-semibold text-cream tabular-nums">
-                    {formatCents(item.costCents, "USD", locale)}
-                  </span>
-                </label>
-              ))}
+                );
+              })}
             </div>
           )}
 
@@ -1027,7 +1573,15 @@ export function MinimalHome({
 
           <div className="flex items-center justify-between border-t border-white/10 pt-3 text-sm tabular-nums">
             <span className="text-mute">{c.total}</span>
-            <span className="font-semibold text-white">{formatCents(totals.clientTotalCents, "USD", locale)}</span>
+            <span className="font-semibold text-white">
+              {totals.hasUnconfirmed
+                ? totals.clientTotalCents > 0
+                  ? `${formatCents(totals.clientTotalCents, "USD", locale)} + ${locale === "es" ? "SIN CONFIRMAR" : "UNCONFIRMED"}`
+                  : locale === "es"
+                    ? "SIN CONFIRMAR (cotización pendiente)"
+                    : "UNCONFIRMED (pending vendor pricing)"
+                : formatCents(totals.clientTotalCents, "USD", locale)}
+            </span>
           </div>
 
           <p className="text-[11px] leading-relaxed text-mute">

@@ -10,6 +10,7 @@ import type { Locale } from "@/lib/locale";
 import { FOLLOWING, formatCount, formatPrice, getProfile, posts as seedPosts, type Post } from "@/lib/mock-data";
 import type { Level, Side } from "@/lib/mode";
 import { taste, useTaste } from "@/lib/taste";
+import { savePendingPostContext } from "@/lib/service-os/conversations";
 import { useToast } from "./toast";
 
 type Tab = "forYou" | "following";
@@ -107,7 +108,26 @@ function buildInitialPosts(locale: Locale, home: Post["exp"]): TimelinePost[] {
   });
 
   scored.sort((a, b) => b.score - a.score || a.idx - b.idx);
-  return scored.map((s) => s.item);
+  const featuredRealEstate: TimelinePost = {
+    id: "re-brickell-penthouse",
+    authorHandle: "ark305realty",
+    authorName: "ARK305 Realty",
+    area: "Brickell · Miami, FL",
+    time: "1h",
+    caption:
+      locale === "es"
+        ? "Nuevo listado Real Estate en Brickell: 3 hab · vista directa a la bahía · $1,450,000 (DEMO). Buscando fotografía editorial, 3 Reels y tour para compradores esta semana."
+        : "New Brickell Real Estate listing: 3BR · direct bay view · $1,450,000 (DEMO). Open for editorial photography, 3 Reels, and buyer walkthroughs this week.",
+    photo: seedPosts[0]?.photo,
+    likes: 184,
+    reposts: 19,
+    views: "14.2K",
+    serviceLabel: locale === "es" ? "Listado $1,450,000 · DEMO" : "Listing $1,450,000 · DEMO",
+    topic: "home",
+    reason: "lead",
+    replies: [],
+  };
+  return [featuredRealEstate, ...scored.map((s) => s.item)];
 }
 
 export function Feed({
@@ -228,13 +248,6 @@ export function Feed({
       [postId]: [...(prev[postId] ?? []), { id: `r-${Date.now()}`, author: "@itakaark", text }],
     }));
     setReplyDrafts((prev) => ({ ...prev, [postId]: "" }));
-  };
-
-  const askPrompt = (post: TimelinePost) => {
-    const snippet = Array.from(post.caption).slice(0, 140).join("");
-    return es
-      ? `Convierte este post de @${post.authorHandle} en un plan con precio DEMO: "${snippet}"`
-      : `Turn this post by @${post.authorHandle} into a plan with a DEMO price: "${snippet}"`;
   };
 
   return (
@@ -563,19 +576,35 @@ export function Feed({
                       </button>
                     </div>
 
-                    {/* Ask ARK slim pill strip */}
-                    <Link
-                      href={`/?view=chat&q=${encodeURIComponent(askPrompt(post))}`}
-                      className="mt-2 flex min-h-[42px] w-full items-center justify-between gap-2 rounded-full border border-[#536471] px-4 py-2 text-left text-[13.5px] font-extrabold text-[#e7e9ea] hover:bg-white/[0.07]"
+                    {/* Ask ARK contextual trigger (opens thread with authorized post context) */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        savePendingPostContext({
+                          postId: post.id,
+                          authorHandle: post.authorHandle,
+                          authorName: post.authorName,
+                          caption: post.caption,
+                          location: post.area,
+                          priceLabel: post.serviceLabel,
+                          serviceId: post.serviceId,
+                          category: post.topic,
+                        });
+                        router.push(`/?view=chat&post=${encodeURIComponent(post.id)}`);
+                      }}
+                      className="mt-2 flex min-h-[42px] w-full items-center justify-between gap-2 rounded-full border border-[#c9a24b]/45 bg-[#111113] px-4 py-2 text-left text-[13.5px] font-extrabold text-[#f5f5f2] transition-colors hover:border-[#c9a24b] hover:bg-white/[0.06]"
                     >
                       <span>
-                        {es ? "Pide a ARK que haga esto" : "Ask ARK to do this"}
-                        <small className="block text-[12px] font-normal text-[#71767b]">
-                          {es ? "Convierte este post en un plan con precio DEMO" : "Turn this post into a plan with a DEMO price"}
+                        <span className="text-[#c9a24b]">✦ </span>
+                        {es ? "Preguntar a ARK sobre este post" : "Ask ARK about this post"}
+                        <small className="block text-[12px] font-normal text-[#a7a7ad]">
+                          {es
+                            ? "Abre hilo con contexto autorizado · pregunta lo que quieras"
+                            : "Opens thread with authorized context · ask anything"}
                         </small>
                       </span>
-                      <span aria-hidden>→</span>
-                    </Link>
+                      <span aria-hidden className="text-[#c9a24b]">→</span>
+                    </button>
 
                     {/* Expandable replies */}
                     {commentsOpen && (

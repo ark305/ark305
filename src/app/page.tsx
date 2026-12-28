@@ -9,7 +9,14 @@ import { supabaseReady } from "@/lib/supabase/config";
 export default async function HomePage({
   searchParams,
 }: {
-  searchParams: Promise<{ q?: string; view?: string; tab?: string }>;
+  searchParams: Promise<{
+    q?: string;
+    view?: string;
+    tab?: string;
+    op?: string;
+    thread?: string;
+    post?: string;
+  }>;
 }) {
   const [{ locale, t, level, side, homeStart }, viewer, params] = await Promise.all([
     getContext(),
@@ -18,7 +25,15 @@ export default async function HomePage({
   ]);
   const initialPrompt = typeof params.q === "string" ? params.q.slice(0, 300) : "";
   const initialTab = params.tab === "inbox" ? "inbox" : "ark";
-  const forceChat = params.view === "chat" || initialPrompt.length > 0;
+  const initialOpId = typeof params.op === "string" ? params.op.slice(0, 80) : "";
+  const initialThreadId = typeof params.thread === "string" ? params.thread.slice(0, 80) : "";
+  const initialPostId = typeof params.post === "string" ? params.post.slice(0, 80) : "";
+  const forceChat =
+    params.view === "chat" ||
+    initialPrompt.length > 0 ||
+    initialOpId.length > 0 ||
+    initialThreadId.length > 0 ||
+    initialPostId.length > 0;
 
   if (homeStart === "feed" && !forceChat) {
     const real = await recentProfiles(12);
@@ -47,5 +62,16 @@ export default async function HomePage({
     );
   }
 
-  return <MinimalHome locale={locale} viewerScope={viewer.userId ?? "guest"} initialPrompt={initialPrompt} initialTab={initialTab} />;
+  return (
+    <MinimalHome
+      locale={locale}
+      viewerScope={viewer.userId ?? "guest"}
+      homeStart={homeStart}
+      initialPrompt={initialPrompt}
+      initialTab={initialTab}
+      initialOpId={initialOpId}
+      initialThreadId={initialThreadId}
+      initialPostId={initialPostId}
+    />
+  );
 }

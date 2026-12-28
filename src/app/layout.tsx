@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Suspense } from "react";
 import { Fraunces, Manrope } from "next/font/google";
 import { BottomNav } from "@/components/bottom-nav";
+import { FloatingAskArk } from "@/components/floating-ask-ark";
 import { ToastProvider } from "@/components/toast";
 import { DiagnosisGate } from "@/components/diagnosis-chat";
 import { DiagnosisSync } from "@/components/diagnosis-sync";
@@ -47,7 +48,7 @@ export const viewport: Viewport = {
 };
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { locale, t, level, side, view, diagnosis } = await getContext();
+  const { locale, t, level, side, view, diagnosis, homeStart } = await getContext();
   // Con base de datos: tu perfil real (o invitado). Sin base de datos: el perfil de ejemplo.
   const viewer = await getViewer();
   const me = supabaseReady ? viewer.profile : getProfile(CURRENT_HANDLE)!;
@@ -63,6 +64,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           {viewer.userId && <DiagnosisSync fromAccount={diagnosis && "answers" in diagnosis ? sanitize(diagnosis.answers) : null} />}
           <SideFade side={side ?? "personal"} />
           <Suspense fallback={null}>
+            <FloatingAskArk locale={locale} homeStart={homeStart} />
             <BottomNav labels={t.nav} locale={locale} avatar={me?.photo ?? null} name={me?.name ?? ""} handle={me?.handle ?? null} side={side ?? "personal"} level={level} />
           </Suspense>
         </ToastProvider>

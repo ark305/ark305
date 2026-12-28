@@ -1,0 +1,464 @@
+import type { MarketId } from "@/lib/ark-api";
+import type { Locale } from "@/lib/locale";
+import type {
+  ArkConversation,
+  ArkIntent,
+  ContentDraft,
+  ExecutionItem,
+  PostContext,
+  ServiceOsProposal,
+} from "./types";
+
+const CONVS_KEY_PREFIX = "ark305.service_os.conversations.v1";
+const ACTIVE_CONV_KEY_PREFIX = "ark305.service_os.active_conv.v1";
+const PENDING_POST_KEY_PREFIX = "ark305.service_os.pending_post.v1";
+const MAX_CONVS = 30;
+
+function scopeKey(prefix: string, scope?: string | null): string {
+  const safe = scope && scope.trim().length > 0 ? scope.trim() : "guest";
+  return `${prefix}:${safe}`;
+}
+
+export const INTENT_META: Record<
+  ArkIntent,
+  {
+    label: Record<Locale, string>;
+    short: Record<Locale, string>;
+    hint: Record<Locale, string>;
+  }
+> = {
+  hire_service: {
+    label: { es: "Contratar servicios", en: "Hire services" },
+    short: { es: "Servicios", en: "Hire" },
+    hint: {
+      es: "Arma una cotización editable con proveedor, entregables y precios confirmados o SIN CONFIRMAR.",
+      en: "Builds an editable quote with provider, deliverables, and confirmed or UNCONFIRMED pricing.",
+    },
+  },
+  generate_content: {
+    label: { es: "Generar contenido", en: "Generate content" },
+    short: { es: "Contenido", en: "Content" },
+    hint: {
+      es: "Crea borradores editables (Reels, hooks, captions) aprobables pieza por pieza.",
+      en: "Creates editable drafts (Reels, hooks, captions) approvable piece by piece.",
+    },
+  },
+  analyze_info: {
+    label: { es: "Analizar información", en: "Analyze info" },
+    short: { es: "Analizar", en: "Analyze" },
+    hint: {
+      es: "Responde preguntas y analiza el contexto autorizado sin forzar una cotización.",
+      en: "Answers questions and analyzes authorized context without forcing a quote.",
+    },
+  },
+  business_task: {
+    label: { es: "Tarea de negocio", en: "Business task" },
+    short: { es: "Negocio", en: "Business" },
+    hint: {
+      es: "Organiza flujos de CRM, seguimiento, facturas, equipo o reventa con pasos claros.",
+      en: "Organizes CRM, follow-ups, invoicing, team ops, or resale steps cleanly.",
+    },
+  },
+};
+
+export const ALL_INTENTS: readonly ArkIntent[] = [
+  "hire_service",
+  "generate_content",
+  "analyze_info",
+  "business_task",
+] as const;
+
+export function detectArkIntent(prompt: string, context?: PostContext): ArkIntent {
+  const q = prompt.trim().toLowerCase();
+  if (!q) return context ? "analyze_info" : "hire_service";
+
+  // Explicit service-hiring / production / quote signals take priority (e.g., "photography and three reels")
+  const hasServiceHireVerb =
+    /\b(hire|book|quote|request|need|want|schedule|shoot|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
+      q,
+    );
+  const hasPhysicalOrProductionDeliverable =
+    /\b(photography|photo|photos|photographer|shoot|drone|tour|staging|suv|yacht|chef|dinner|hotel|airport|flight|cleaning|remodel|fotografía|fotos|sesión|dron|recorrido|yate|cena|limpieza)\b/i.test(
+      q,
+    );
+
+  // Explicit analysis / informational question signals
+  const hasAnalysisSignal =
+    /\b(tell me about|what is|what's|how much|analyze|analyse|explain|compare|summarize|worth it|details|who is|where is|cuéntame|qué es|qué incluye|analiza|explica|compara|resumen|vale la pena|detalles|dónde está|quién es)\b/i.test(
+      q,
+    );
+
+  // Explicit business operations / CRM signals
+  const hasBusinessSignal =
+    /\b(crm|highlevel|pipeline|follow-?up|lead|leads|invoice|invoices|accounting|sop|workflow|automate|automation|resell|margin|onboarding|payroll|seguimiento|factura|facturas|contabilidad|automatizar|revender|margen)\b/i.test(
+      q,
+    );
+
+  // Explicit content-generation signals (copy, scripts, hooks, strategy)
+  const hasContentGenSignal =
+    /\b(write|draft|script|scripts|caption|captions|hook|hooks|content strategy|editorial|calendar|post ideas|linkedin|carousel|copy|escribe|redacta|guion|guiones|estrategia de contenido|publicaciones|carrusel|reels?)\b/i.test(
+      q,
+    );
+
+  if (hasServiceHireVerb && hasPhysicalOrProductionDeliverable) return "hire_service";
+  if (hasAnalysisSignal && !hasServiceHireVerb) return "analyze_info";
+  if (hasBusinessSignal && !hasPhysicalOrProductionDeliverable) return "business_task";
+  if (hasContentGenSignal && !hasPhysicalOrProductionDeliverable) return "generate_content";
+  if (hasServiceHireVerb) return "hire_service";
+  if (q.endsWith("?") || (context && q.length < 70 && !hasContentGenSignal && !hasBusinessSignal)) {
+    return "analyze_info";
+  }
+  return "hire_service";
+}
+
+export function buildConversationalReply(
+  prompt: string,
+  intent: ArkIntent,
+  context: PostContext | undefined,
+  locale: Locale,
+): string {
+  const es = locale === "es";
+
+  if (intent === "analyze_info") {
+    if (context) {
+      const priceText = context.priceLabel
+        ? context.priceLabel
+        : es
+          ? "sin precio confirmado en el post (SIN CONFIRMAR)"
+          : "no confirmed service price in the post (UNCONFIRMED)";
+      const locText = context.location
+        ? context.location
+        : es
+          ? "ubicación no especificada"
+          : "location not specified";
+      return es
+        ? `Sobre el post de ${context.authorName} (@${context.authorHandle}) en ${locText}:\n• Resumen autorizado: "${context.caption}"\n• Precio visible: ${priceText}.\n• Nada se ha cotizado ni reservado todavía. Si quieres contratar producción (p. ej. fotografía y 3 reels), redactar guiones o armar seguimiento comercial, dímelo y te preparo el borrador editable.`
+        : `About ${context.authorName}'s (@${context.authorHandle}) post in ${locText}:\n• Authorized details: "${context.caption}"\n• Visible pricing: ${priceText}.\n• Nothing has been quoted or booked yet. If you want to request services (e.g. photography and 3 reels), draft scripts, or run a business follow-up, just tell me and I'll prepare an editable draft.`;
+    }
+    return es
+      ? `Analicé tu consulta ("${prompt.slice(0, 100)}"). En esta vista respondo directo sin forzar una cotización ni un paquete DEMO. Si quieres convertir esto en una cotización editable, piezas de contenido o una tarea operativa, cambia la intención arriba o pídemelo directo.`
+      : `I analyzed your question ("${prompt.slice(0, 100)}"). I'm answering directly without forcing a DEMO quote or package. If you want to turn this into an editable quote, content drafts, or a business task, switch the intent chip above or ask directly.`;
+  }
+
+  if (intent === "business_task") {
+    const ctxLine = context
+      ? es
+        ? ` Contexto vinculado: @${context.authorHandle}${context.location ? ` (${context.location})` : ""}.`
+        : ` Linked context: @${context.authorHandle}${context.location ? ` (${context.location})` : ""}.`
+      : "";
+    return es
+      ? `Detecté una tarea de negocio.${ctxLine} Plan sugerido (sin ejecutar nada externo):\n1. Registrar contacto/oportunidad y responsable interno.\n2. Definir entregable, fecha límite y seguimiento en CRM/Inbox.\n3. Pedir tu aprobación explícita antes de enviar mensajes o cobrar.\nSi necesitas cotizar proveedores externos para esta tarea, cambia la intención a "Contratar servicios".`
+      : `Detected a business task.${ctxLine} Suggested workflow (no external action taken):\n1. Log the lead/opportunity and assign an internal owner.\n2. Set deliverables, due date, and CRM/Inbox follow-up.\n3. Require explicit approval before sending messages or invoicing.\nIf you need external vendors quoted for this task, switch the intent chip to "Hire services".`;
+  }
+
+  return es
+    ? "Armé un borrador editable abajo. Todo precio desconocido queda marcado explícitamente como SIN CONFIRMAR, y nada se envía ni se reserva sin tu aprobación."
+    : "I prepared an editable draft below. Any unknown pricing is explicitly labeled UNCONFIRMED, and nothing is sent or booked without your approval.";
+}
+
+/**
+ * Builds an honest, editable quote for contextual service/content requests
+ * (e.g., "photography and three reels" on a real estate listing) where unknown
+ * prices are explicitly labeled UNCONFIRMED rather than invented.
+ */
+export function buildContextualQuoteProposal(input: {
+  prompt: string;
+  intent: ArkIntent;
+  context?: PostContext;
+  locale: Locale;
+  marketId: MarketId;
+  marketLabel: string;
+  mode: "live" | "demo";
+  conversationId: string;
+  marginPct: number;
+}): ServiceOsProposal {
+  const { prompt, intent, context, locale, marketId, marketLabel, mode, conversationId, marginPct } = input;
+  const es = locale === "es";
+  const now = new Date().toISOString();
+  const q = prompt.toLowerCase();
+  const area = context?.location || marketLabel;
+
+  const items: ExecutionItem[] = [];
+  const wantsPhoto = /\b(photo|photos|photography|photographer|shoot|fotografía|foto|fotos|sesión)\b/i.test(q);
+  const reelsMatch = q.match(/\b(\d+|one|two|three|four|five|uno|dos|tres|cuatro|cinco)\s+(reels?|videos?|clips?)\b/i);
+  const wantsReels = Boolean(reelsMatch) || /\b(reels?|video|videos|videographer)\b/i.test(q);
+
+  if (wantsPhoto) {
+    items.push({
+      id: `item-photo-${Date.now()}`,
+      serviceId: "custom-photography",
+      name: es
+        ? `Fotografía profesional${context ? ` · @${context.authorHandle}` : ""}`
+        : `Professional Photography${context ? ` · @${context.authorHandle}` : ""}`,
+      providerName: es ? "Por asignar · proveedor verificado" : "TBD · verified local photographer",
+      category: "content",
+      marketLabel: area,
+      deliverable: es
+        ? "Sesión editorial completa + galería retocada en alta resolución"
+        : "Full editorial shoot + retouched high-res gallery",
+      owner: es ? "Productor ARK" : "ARK Producer",
+      slot: es ? "Horario por confirmar" : "Time slot to confirm",
+      costCents: 0,
+      pricingStatus: "unconfirmed",
+      included: true,
+    });
+  }
+
+  if (wantsReels) {
+    const rawCount = reelsMatch?.[1]?.toLowerCase();
+    const countMap: Record<string, number> = {
+      one: 1, uno: 1, two: 2, dos: 2, three: 3, tres: 3, four: 4, cuatro: 4, five: 5, cinco: 5,
+    };
+    const count = rawCount ? (countMap[rawCount] ?? (Number.parseInt(rawCount, 10) || 3)) : 3;
+    items.push({
+      id: `item-reels-${Date.now() + 1}`,
+      serviceId: "custom-reels",
+      name: es
+        ? `Producción de ${count} Reels verticales`
+        : `${count} Vertical Reels Production`,
+      providerName: es ? "Por asignar · filmmaker + edición" : "TBD · filmmaker & editor",
+      category: "content",
+      marketLabel: area,
+      deliverable: es
+        ? `${count} Reels editados (9:16), hooks, subtítulos y entrega lista para publicar`
+        : `${count} edited vertical Reels (9:16), hooks, captions, and publish-ready export`,
+      owner: es ? "Equipo de video ARK" : "ARK Video Team",
+      slot: es ? "Entrega estimada: 48–72h tras rodaje" : "Est. delivery: 48–72h post-shoot",
+      costCents: 0,
+      pricingStatus: "unconfirmed",
+      included: true,
+    });
+  }
+
+  if (items.length === 0) {
+    items.push({
+      id: `item-custom-${Date.now()}`,
+      serviceId: "custom-request",
+      name: es
+        ? `Solicitud a medida${context ? ` · @${context.authorHandle}` : ""}`
+        : `Custom Service Request${context ? ` · @${context.authorHandle}` : ""}`,
+      providerName: es ? "Por confirmar con proveedor" : "To be confirmed with provider",
+      category: "other",
+      marketLabel: area,
+      deliverable: prompt.slice(0, 140),
+      owner: es ? "Coordinador ARK" : "ARK Coordinator",
+      slot: es ? "Por agendar" : "To be scheduled",
+      costCents: 0,
+      pricingStatus: "unconfirmed",
+      included: true,
+    });
+  }
+
+  const contentDrafts: ContentDraft[] =
+    intent === "generate_content" || wantsReels
+      ? [
+          {
+            id: `cd-${Date.now()}-1`,
+            channel: "Instagram Reels",
+            format: es ? "Reel 1 · Hook de propiedad / resultado" : "Reel 1 · Property / outcome hook",
+            hook: es
+              ? `Lo que nadie te muestra de ${context?.location ?? area} en 20 segundos`
+              : `What most people miss in ${context?.location ?? area} — 20s walkthrough`,
+            caption: es
+              ? `Recorrido guiado basado en @${context?.authorHandle ?? "ark305"}. Edita el copy antes de aprobar.`
+              : `Guided walkthrough based on @${context?.authorHandle ?? "ark305"}. Edit copy before approving.`,
+            collabSuggestion: context ? `@${context.authorHandle}` : "@ark305",
+            scheduledSlot: es ? "Por confirmar" : "To confirm",
+            status: "draft",
+          },
+          {
+            id: `cd-${Date.now()}-2`,
+            channel: "Instagram Reels",
+            format: es ? "Reel 2 · Detalles y valor clave" : "Reel 2 · Key details & value",
+            hook: es
+              ? "3 detalles que cambian el valor de esta oportunidad"
+              : "3 details that define the value of this opportunity",
+            caption: es
+              ? "Enfoque directo a cliente: ubicación, diferenciadores y llamada a la acción clara."
+              : "Client-first angle: location, differentiators, and clear CTA.",
+            collabSuggestion: context ? `@${context.authorHandle}` : "@ark305",
+            scheduledSlot: es ? "Por confirmar" : "To confirm",
+            status: "draft",
+          },
+        ]
+      : [];
+
+  return {
+    id: `op-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    workflow: intent === "generate_content" ? "content_strategy" : "commercial_bundle",
+    intent,
+    conversationId,
+    postContext: context,
+    prompt,
+    marketId,
+    marketLabel: area,
+    locale,
+    mode,
+    stage: "approval",
+    status: "awaiting_approval",
+    backendConfirmed: false,
+    planSteps: es
+      ? [
+          "Contexto autorizado verificado sin exponer datos privados.",
+          "Líneas de cotización editables creadas con precios marcados SIN CONFIRMAR donde falta tarifa real.",
+          "Pendiente de tu edición y aprobación explícita — nada se envía ni se reserva todavía.",
+        ]
+      : [
+          "Authorized post context verified without exposing private data.",
+          "Editable quote line items created with UNCONFIRMED labels wherever live pricing is unknown.",
+          "Awaiting your edits and explicit approval — nothing is sent or booked yet.",
+        ],
+    toolTrace: [
+      {
+        id: `tool-ctx-${Date.now()}`,
+        toolId: "context:read",
+        permission: "catalog:read",
+        readOnly: true,
+        status: "ok",
+        durationMs: 18,
+        source: mode,
+        summary: context
+          ? `Authorized post context (@${context.authorHandle})`
+          : "User conversation prompt",
+        ranAt: now,
+      },
+      {
+        id: `tool-quote-${Date.now() + 1}`,
+        toolId: "bundles:quote",
+        permission: "bundles:quote",
+        readOnly: true,
+        status: "ok",
+        durationMs: 24,
+        source: mode,
+        summary: es
+          ? `${items.length} ítems editables (precios SIN CONFIRMAR)`
+          : `${items.length} editable items (UNCONFIRMED pricing)`,
+        ranAt: now,
+      },
+    ],
+    items,
+    marginPct,
+    contentDrafts,
+    firstProposalMs: 42,
+    estimatedCostUsd: 0.008,
+    createdAt: now,
+    updatedAt: now,
+    verificationNote: null,
+    audit: [
+      {
+        at: now,
+        stage: "intent",
+        actor: "ark_ai",
+        message: es
+          ? `Intención detectada: ${INTENT_META[intent].label.es}`
+          : `Detected intent: ${INTENT_META[intent].label.en}`,
+      },
+      {
+        at: now,
+        stage: "approval",
+        actor: "ark_ai",
+        message: es
+          ? "Borrador editable guardado localmente con precios SIN CONFIRMAR. Sin envío externo."
+          : "Editable draft saved locally with UNCONFIRMED pricing. No external dispatch.",
+      },
+    ],
+  };
+}
+
+export function createEmptyConversation(context?: PostContext, locale: Locale = "en"): ArkConversation {
+  const now = new Date().toISOString();
+  const title = context
+    ? `@${context.authorHandle} · ${context.location || (locale === "es" ? "Post" : "Post")}`
+    : locale === "es"
+      ? "Nueva conversación"
+      : "New conversation";
+  return {
+    id: `conv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+    title,
+    context,
+    intent: context ? "analyze_info" : "hire_service",
+    messages: [],
+    draftText: "",
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function loadConversations(scope?: string | null): ArkConversation[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = window.localStorage.getItem(scopeKey(CONVS_KEY_PREFIX, scope));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as ArkConversation[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveConversations(convs: ArkConversation[], scope?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      scopeKey(CONVS_KEY_PREFIX, scope),
+      JSON.stringify(convs.slice(0, MAX_CONVS)),
+    );
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+export function upsertConversation(conv: ArkConversation, scope?: string | null): ArkConversation[] {
+  const current = loadConversations(scope);
+  const next = [conv, ...current.filter((c) => c.id !== conv.id)].slice(0, MAX_CONVS);
+  saveConversations(next, scope);
+  return next;
+}
+
+export function findConversation(id: string, scope?: string | null): ArkConversation | null {
+  return loadConversations(scope).find((c) => c.id === id) ?? null;
+}
+
+export function findConversationByOperationId(opId: string, scope?: string | null): ArkConversation | null {
+  return loadConversations(scope).find((c) => c.operationId === opId) ?? null;
+}
+
+export function loadActiveConversationId(scope?: string | null): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(scopeKey(ACTIVE_CONV_KEY_PREFIX, scope));
+  } catch {
+    return null;
+  }
+}
+
+export function saveActiveConversationId(id: string, scope?: string | null): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(scopeKey(ACTIVE_CONV_KEY_PREFIX, scope), id);
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+export function savePendingPostContext(ctx: PostContext): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(PENDING_POST_KEY_PREFIX, JSON.stringify(ctx));
+  } catch {
+    // Ignore sessionStorage errors.
+  }
+}
+
+export function readPendingPostContext(postId: string): PostContext | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(PENDING_POST_KEY_PREFIX);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PostContext;
+    if (parsed && parsed.postId === postId) return parsed;
+    return null;
+  } catch {
+    return null;
+  }
+}
