@@ -236,11 +236,20 @@ export function hasApprovableWork(proposal: Pick<ServiceOsProposal, "items" | "c
 
 export function calculateProposalTotals(proposal: Pick<ServiceOsProposal, "items" | "marginPct" | "workflow">) {
   const included = proposal.items.filter((i) => i.included);
-  const baseCostCents = included.reduce((sum, i) => sum + i.costCents, 0);
+  const confirmedItems = included.filter((i) => i.pricingStatus !== "unconfirmed" && i.costCents > 0);
+  const unconfirmedCount = included.length - confirmedItems.length;
+  const baseCostCents = confirmedItems.reduce((sum, i) => sum + i.costCents, 0);
   const marginPct = proposal.workflow === "commercial_bundle" ? proposal.marginPct : 0;
   const marginCents = Math.round(baseCostCents * (marginPct / 100));
   const clientTotalCents = baseCostCents + marginCents;
-  return { includedCount: included.length, baseCostCents, marginCents, clientTotalCents };
+  return {
+    includedCount: included.length,
+    unconfirmedCount,
+    hasUnconfirmed: unconfirmedCount > 0,
+    baseCostCents,
+    marginCents,
+    clientTotalCents,
+  };
 }
 
 export function approveProposal(op: ServiceOsProposal): ServiceOsProposal {

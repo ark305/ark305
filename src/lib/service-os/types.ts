@@ -13,6 +13,42 @@ export const PIPELINE_STAGES: readonly PipelineStage[] = [
 
 export type WorkflowKind = "personal_day" | "commercial_bundle" | "content_strategy";
 
+export type ArkIntent = "hire_service" | "generate_content" | "analyze_info" | "business_task";
+
+export type PricingStatus = "demo" | "live" | "unconfirmed";
+
+export type PostContext = {
+  postId: string;
+  authorHandle: string;
+  authorName: string;
+  caption: string;
+  location?: string;
+  priceLabel?: string;
+  serviceId?: string;
+  category?: string;
+};
+
+export type ConversationMessage = {
+  id: string;
+  role: "user" | "assistant";
+  text: string;
+  at: string;
+  intent?: ArkIntent;
+};
+
+export type ArkConversation = {
+  id: string;
+  title: string;
+  context?: PostContext;
+  intent: ArkIntent;
+  intentOverridden?: boolean;
+  messages: ConversationMessage[];
+  draftText: string;
+  operationId?: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
 export type ToolPermission =
   | "catalog:read"
   | "availability:read"
@@ -46,6 +82,7 @@ export type ExecutionItem = {
   owner: string;
   slot: string;
   costCents: number;
+  pricingStatus?: PricingStatus;
   included: boolean;
 };
 
@@ -103,6 +140,9 @@ export type AuditEntry = {
 export type ServiceOsProposal = {
   id: string;
   workflow: WorkflowKind;
+  intent?: ArkIntent;
+  conversationId?: string;
+  postContext?: PostContext;
   prompt: string;
   marketId: MarketId;
   marketLabel: string;

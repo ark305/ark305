@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatCents } from "@/lib/ark-api";
 import type { Locale } from "@/lib/locale";
+import { INTENT_META, loadConversations } from "@/lib/service-os/conversations";
 import { approveProposal, calculateProposalTotals, cancelProposal, hasApprovableWork } from "@/lib/service-os/orchestrator";
 import { computeMetrics, loadOperations, upsertOperation } from "@/lib/service-os/store";
-import type { OperationStatus, ServiceOsProposal } from "@/lib/service-os/types";
+import type { ArkConversation, OperationStatus, ServiceOsProposal } from "@/lib/service-os/types";
 import { useToast } from "./toast";
 
 type Filter = "all" | "pending" | "active" | "closed";
@@ -86,12 +87,16 @@ export function ActivityCenter({ locale, viewerScope }: { locale: Locale; viewer
   const c = COPY[locale];
   const { show } = useToast();
   const [ops, setOps] = useState<ServiceOsProposal[]>([]);
+  const [convs, setConvs] = useState<ArkConversation[]>([]);
   const [filter, setFilter] = useState<Filter>("all");
 
   useEffect(() => {
     let active = true;
     queueMicrotask(() => {
-      if (active) setOps(loadOperations(viewerScope));
+      if (active) {
+        setOps(loadOperations(viewerScope));
+        setConvs(loadConversations(viewerScope));
+      }
     });
     return () => {
       active = false;
@@ -172,6 +177,45 @@ export function ActivityCenter({ locale, viewerScope }: { locale: Locale; viewer
         ))}
       </div>
 
+      {/* Saved Conversations (multi-thread continuity) */}
+      {convs.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xs font-extrabold tracking-wider text-mute uppercase">
+              {locale === "es" ? "Conversaciones guardadas" : "Saved conversations"} ({convs.length})
+            </h2>
+            <Link href="/?view=chat" className="text-xs font-bold text-[#c9a24b] hover:underline">
+              {locale === "es" ? "Abrir Ask ARK →" : "Open Ask ARK →"}
+            </Link>
+          </div>
+          <div className="flex flex-col gap-2">
+            {convs.slice(0, 6).map((conv) => (
+              <Link
+                key={conv.id}
+                href={`/?view=chat&thread=${encodeURIComponent(conv.id)}${conv.operationId ? `&op=${encodeURIComponent(conv.operationId)}` : ""}`}
+                className="flex items-center justify-between gap-3 rounded-[18px] border border-white/10 bg-[#111113] px-3.5 py-2.5 transition-colors hover:border-[#c9a24b]/60"
+              >
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="truncate text-xs font-bold text-[#f5f5f2]">{conv.title}</span>
+                    <span className="rounded-full border border-[#c9a24b]/35 bg-[#c9a24b]/10 px-2 py-0.5 text-[10px] font-bold text-[#d9bc75]">
+                      {INTENT_META[conv.intent].short[locale]}
+                    </span>
+                  </div>
+                  <p className="mt-0.5 truncate font-mono text-[10px] text-mute">
+                    ID: {conv.id}
+                    {conv.context ? ` · @${conv.context.authorHandle}` : ""}
+                  </p>
+                </div>
+                <span className="shrink-0 text-xs font-bold text-[#c9a24b]">
+                  {locale === "es" ? "Reabrir →" : "Reopen →"}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
+
       {/* Operations List */}
       {visible.length === 0 ? (
         <div className="flex flex-col items-center gap-3 rounded-[22px] border border-white/10 bg-white/[0.025] p-6 text-center">
@@ -205,13 +249,44 @@ export function ActivityCenter({ locale, viewerScope }: { locale: Locale; viewer
 
                 <p className="text-sm font-bold text-white">{op.prompt}</p>
 
+                <div className="flex flex-wrap items-center gap-2 font-mono text-[10.5px] text-mute">
+                  <span className="rounded-md border border-white/10 bg-black/40 px-2 py-0.5">ID: {op.id}</span>
+                  {op.postContext && (
+                    <span className="rounded-md border border-[#c9a24b]/30 bg-[#c9a24b]/10 px-2 py-0.5 font-sans text-[#d9bc75]">
+                      @{op.postContext.authorHandle}
+                      {op.postContext.location ? ` · ${op.postContext.location}` : ""}
+                    </span>
+                  )}
+                  {op.intent && (
+                    <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-sans text-cream/85">
+                      {INTENT_META[op.intent].label[locale]}
+                    </span>
+                  )}
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-mute tabular-nums">
                   <span>
                     {op.toolTrace.length} {c.toolsLabel} · ${op.estimatedCostUsd.toFixed(4)}
                   </span>
-                  {totals.clientTotalCents > 0 && (
-                    <span className="font-bold text-gold-soft">{formatCents(totals.clientTotalCents, "USD", locale)}</span>
-                  )}
+                  <div className="flex items-center gap-2">
+                    {totals.hasUnconfirmed && (
+                      <span className="rounded-full border border-[#c9a24b]/55 bg-[#c9a24b]/15 px-2.5 py-0.5 text-[10.5px] font-extrabold tracking-wide text-[#d9bc75]">
+                        {locale === "es" ? "PRECIO SIN CONFIRMAR" : "UNCONFIRMED PRICING"}
+                      </span>
+                    )}
+                    {totals.clientTotalCents > 0 && (
+                      <span className="font-bold text-gold-soft">{formatCents(totals.clientTotalCents, "USD", locale)}</span>
+                    )}
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-0.5">
+                  <Link
+                    href={`/?view=chat&op=${encodeURIComponent(op.id)}${op.conversationId ? `&thread=${encodeURIComponent(op.conversationId)}` : ""}`}
+                    className="inline-flex h-8 items-center rounded-full border border-[#c9a24b]/50 bg-[#c9a24b]/10 px-3.5 text-[11.5px] font-bold text-[#d9bc75] hover:bg-[#c9a24b]/20"
+                  >
+                    {locale === "es" ? "Reabrir borrador en Chat →" : "Reopen draft in Chat →"}
+                  </Link>
                 </div>
 
                 {op.verificationNote && <p className="text-[11px] leading-relaxed text-cream/80">{op.verificationNote}</p>}
