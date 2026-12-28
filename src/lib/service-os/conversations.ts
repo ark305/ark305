@@ -74,9 +74,11 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
 
   // Explicit service-hiring / production / quote signals take priority (e.g., "photography and three reels")
   const hasServiceHireVerb =
-    /\b(hire|book|quote|request|need|want|schedule|shoot|produce|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|grabar|filmar|producir|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
+    /\b(hire|book|quote|request|need|want|schedule|shoot|film|produce|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|grabar|filmar|producir|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
       q,
     );
+  const hasExplicitBookingVerb =
+    /\b(hire|book|quote|request|schedule|contratar|cotizar|cotización|agendar|reservar)\b/i.test(q);
   const hasPhysicalOrProductionDeliverable =
     /\b(photography|photo|photos|photographer|shoot|drone|tour|staging|suv|yacht|chef|dinner|hotel|airport|flight|cleaning|remodel|fotografía|fotos|sesión|dron|recorrido|yate|cena|limpieza)\b/i.test(
       q,
@@ -100,8 +102,8 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
       q,
     );
 
+  if (hasAnalysisSignal && !hasExplicitBookingVerb) return "analyze_info";
   if (hasServiceHireVerb && hasPhysicalOrProductionDeliverable) return "hire_service";
-  if (hasAnalysisSignal && !hasServiceHireVerb) return "analyze_info";
   if (hasBusinessSignal && !hasPhysicalOrProductionDeliverable) return "business_task";
   if (hasContentGenSignal && !hasPhysicalOrProductionDeliverable) return "generate_content";
   if (hasServiceHireVerb) return "hire_service";
@@ -208,10 +210,11 @@ export function buildContextualQuoteProposal(input: {
 
   const items: ExecutionItem[] = [];
   const wantsPhoto = /\b(photo|photos|photography|photographer|shoot|fotografía|foto|fotos|sesión)\b/i.test(q);
-  const reelsMatch = q.match(
-    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(?:reel\s+)?(reels?|videos?|clips?|scripts?|hooks?|guiones?)\b/i,
+  const numWords = "one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez";
+  const reelCountMatch = q.match(new RegExp(`\\b(\\d+|${numWords})\\s+(reels?|videos?|clips?)\\b`, "i"));
+  const scriptCountMatch = q.match(
+    new RegExp(`\\b(\\d+|${numWords})\\s+(?:reel\\s+)?(scripts?|hooks?|guiones?)\\b`, "i"),
   );
-  const rawCount = reelsMatch?.[1]?.toLowerCase();
   const countMap: Record<string, number> = {
     one: 1,
     uno: 1,
@@ -234,10 +237,14 @@ export function buildContextualQuoteProposal(input: {
     ten: 10,
     diez: 10,
   };
-  const parsedCount = rawCount ? (countMap[rawCount] ?? (Number.parseInt(rawCount, 10) || 3)) : 3;
-  const requestedCount = Math.max(1, parsedCount);
-  const draftCount = Math.min(5, requestedCount);
-  const wantsReels = Boolean(reelsMatch) || /\b(reels?|video|videos|videographer)\b/i.test(q);
+  const parseCount = (token?: string) => {
+    if (!token) return 3;
+    const low = token.toLowerCase();
+    return Math.max(1, countMap[low] ?? (Number.parseInt(low, 10) || 3));
+  };
+  const requestedCount = parseCount(reelCountMatch?.[1]);
+  const draftCount = Math.min(5, parseCount(scriptCountMatch?.[1] ?? reelCountMatch?.[1]));
+  const wantsReels = Boolean(reelCountMatch) || /\b(reels?|video|videos|videographer)\b/i.test(q);
   const isScriptOnly = intent === "generate_content" && !wantsPhoto;
 
   if (wantsPhoto) {
