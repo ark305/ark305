@@ -534,23 +534,34 @@ export function MinimalHome({
       show(c.voiceUnsupported);
       return;
     }
+    const targetConvId = activeConv?.id ?? null;
     const rec = new Ctor();
     rec.lang = locale === "es" ? "es-US" : "en-US";
     rec.interimResults = false;
     rec.maxAlternatives = 1;
     rec.onresult = (event) => {
       const transcript = event.results[0]?.[0]?.transcript?.trim() ?? "";
-      if (transcript) {
-        setPrompt(transcript);
-        setPendingRoute(null);
-        saveChatDraft(transcript, viewerScope);
-        setActiveConv((prev) => {
-          if (!prev) return prev;
-          const updated = { ...prev, draftText: transcript, updatedAt: new Date().toISOString() };
+      if (!transcript) return;
+      if (targetConvId) {
+        const target = findConversation(targetConvId, viewerScope);
+        if (target) {
+          const updated = { ...target, draftText: transcript, updatedAt: new Date().toISOString() };
           setConversations(upsertConversation(updated, viewerScope));
-          return updated;
-        });
+          setActiveConv((prev) => {
+            if (prev?.id === targetConvId) {
+              setPrompt(transcript);
+              setPendingRoute(null);
+              saveChatDraft(transcript, viewerScope);
+              return updated;
+            }
+            return prev;
+          });
+          return;
+        }
       }
+      setPrompt(transcript);
+      setPendingRoute(null);
+      saveChatDraft(transcript, viewerScope);
     };
     rec.onerror = () => {
       setListening(false);
