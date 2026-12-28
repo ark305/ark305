@@ -73,12 +73,17 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
   if (!q) return context ? "analyze_info" : "hire_service";
 
   // Explicit service-hiring / production / quote signals take priority (e.g., "photography and three reels")
+  const hasFilmRequestVerb = /(?:^|(?:please|to|can you|could you)\s+)film\b/i.test(q);
   const hasServiceHireVerb =
-    /\b(hire|book|quote|request|need|want|schedule|shoot|film|produce|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|grabar|filmar|producir|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
+    hasFilmRequestVerb ||
+    /\b(hire|book|quote|request|need|want|schedule|shoot|produce|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|grabar|filmar|producir|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
       q,
     );
   const hasExplicitBookingVerb =
-    /\b(hire|book|quote|request|schedule|contratar|cotizar|cotización|agendar|reservar)\b/i.test(q);
+    hasFilmRequestVerb ||
+    /\b(hire|book|quote|request|need|want|schedule|contratar|cotizar|cotización|necesito|quiero|agendar|reservar)\b/i.test(
+      q,
+    );
   const hasPhysicalOrProductionDeliverable =
     /\b(photography|photo|photos|photographer|shoot|drone|tour|staging|suv|yacht|chef|dinner|hotel|airport|flight|cleaning|remodel|fotografía|fotos|sesión|dron|recorrido|yate|cena|limpieza)\b/i.test(
       q,
@@ -357,7 +362,7 @@ export function buildContextualQuoteProposal(input: {
   ];
 
   const contentDrafts: ContentDraft[] =
-    intent === "generate_content" || wantsReels
+    intent === "generate_content" || wantsReels || Boolean(scriptCountMatch)
       ? Array.from({ length: draftCount }, (_, idx) => {
           const tpl = draftTemplates[idx % draftTemplates.length];
           return {
