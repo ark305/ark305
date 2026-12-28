@@ -74,7 +74,7 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
 
   // Explicit service-hiring / production / quote signals take priority (e.g., "photography and three reels")
   const hasServiceHireVerb =
-    /\b(hire|book|quote|request|need|want|schedule|shoot|film|produce|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|grabar|filmar|producir|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
+    /\b(hire|book|quote|request|need|want|schedule|shoot|produce|session|photographer|photography|videographer|chef|suv|yacht|driver|cleaning|remodel|bundle|package|contratar|cotizar|cotización|necesito|quiero|agendar|reservar|grabar|filmar|producir|fotografía|fotografo|foto|fotos|sesión|paquete)\b/i.test(
       q,
     );
   const hasPhysicalOrProductionDeliverable =
@@ -209,7 +209,7 @@ export function buildContextualQuoteProposal(input: {
   const items: ExecutionItem[] = [];
   const wantsPhoto = /\b(photo|photos|photography|photographer|shoot|fotografía|foto|fotos|sesión)\b/i.test(q);
   const reelsMatch = q.match(
-    /\b(\d+|one|two|three|four|five|uno|dos|tres|cuatro|cinco)\s+(?:reel\s+)?(reels?|videos?|clips?|scripts?|hooks?|guiones?)\b/i,
+    /\b(\d+|one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez)\s+(?:reel\s+)?(reels?|videos?|clips?|scripts?|hooks?|guiones?)\b/i,
   );
   const rawCount = reelsMatch?.[1]?.toLowerCase();
   const countMap: Record<string, number> = {
