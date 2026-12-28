@@ -120,6 +120,7 @@ export function buildConversationalReply(
   const es = locale === "es";
 
   if (intent === "analyze_info") {
+    const q = prompt.trim().toLowerCase();
     if (context) {
       const priceText = context.priceLabel
         ? context.priceLabel
@@ -131,13 +132,40 @@ export function buildConversationalReply(
         : es
           ? "ubicación no especificada"
           : "location not specified";
+
+      const asksPrice = /\b(price|cost|how much|budget|fee|rate|precio|cuesta|costo|cuánto|presupuesto|tarifa)\b/i.test(q);
+      const asksLocation = /\b(where|location|neighborhood|area|city|address|dónde|ubicación|zona|ciudad|dirección)\b/i.test(q);
+      const asksAuthor = /\b(who|author|agent|provider|contact|phone|email|quién|autor|agente|proveedor|contacto|teléfono)\b/i.test(q);
+
+      if (asksPrice) {
+        return es
+          ? `Precio visible en el post de @${context.authorHandle}: ${priceText}. Las tarifas de servicios adicionales (como fotografía, Reels o producción) no figuran en el post y figuran como SIN CONFIRMAR hasta solicitar cotización.`
+          : `Visible pricing in @${context.authorHandle}'s post: ${priceText}. Additional service fees (such as photography, Reels, or production) are not listed in the post and remain UNCONFIRMED until quoted.`;
+      }
+      if (asksLocation) {
+        return es
+          ? `Ubicación autorizada del post de @${context.authorHandle}: ${locText}. No se muestran direcciones privadas ni datos fuera de la publicación.`
+          : `Authorized location for @${context.authorHandle}'s post: ${locText}. Private addresses and off-post details are not exposed.`;
+      }
+      if (asksAuthor) {
+        return es
+          ? `Publicado por ${context.authorName} (@${context.authorHandle}) en ${locText}. Solo muestro datos autorizados del post; el contacto directo o envío externo requiere tu aprobación previa.`
+          : `Posted by ${context.authorName} (@${context.authorHandle}) in ${locText}. Only authorized public post details are shown; direct outreach requires your approval first.`;
+      }
       return es
-        ? `Sobre el post de ${context.authorName} (@${context.authorHandle}) en ${locText}:\n• Resumen autorizado: "${context.caption}"\n• Precio visible: ${priceText}.\n• Nada se ha cotizado ni reservado todavía. Si quieres contratar producción (p. ej. fotografía y 3 reels), redactar guiones o armar seguimiento comercial, dímelo y te preparo el borrador editable.`
-        : `About ${context.authorName}'s (@${context.authorHandle}) post in ${locText}:\n• Authorized details: "${context.caption}"\n• Visible pricing: ${priceText}.\n• Nothing has been quoted or booked yet. If you want to request services (e.g. photography and 3 reels), draft scripts, or run a business follow-up, just tell me and I'll prepare an editable draft.`;
+        ? `Respuesta sobre "${prompt.slice(0, 90)}" para el post de ${context.authorName} (@${context.authorHandle}) en ${locText}:\n• Detalles autorizados: "${context.caption}"\n• Precio visible: ${priceText}.\n• Nada se ha cotizado ni reservado todavía. Si deseas contratar servicios o redactar guiones, indícamelo y armaré el borrador editable.`
+        : `Regarding "${prompt.slice(0, 90)}" on ${context.authorName}'s (@${context.authorHandle}) post in ${locText}:\n• Authorized details: "${context.caption}"\n• Visible pricing: ${priceText}.\n• Nothing has been quoted or booked yet. If you'd like to request services or draft scripts, just tell me and I'll prepare an editable draft.`;
+    }
+
+    const asksPrice = /\b(price|cost|how much|budget|precio|cuesta|costo|cuánto)\b/i.test(q);
+    if (asksPrice) {
+      return es
+        ? "Sin un servicio o paquete específico seleccionado, los precios reales figuran como SIN CONFIRMAR. Indica el servicio y ciudad (o abre un post del Feed) para preparar una cotización editable sin compromiso."
+        : "Without a specific service or package selected, live vendor pricing is UNCONFIRMED. Share the service and location (or open a Feed post) to build an editable quote with zero commitment.";
     }
     return es
-      ? `Analicé tu consulta ("${prompt.slice(0, 100)}"). En esta vista respondo directo sin forzar una cotización ni un paquete DEMO. Si quieres convertir esto en una cotización editable, piezas de contenido o una tarea operativa, cambia la intención arriba o pídemelo directo.`
-      : `I analyzed your question ("${prompt.slice(0, 100)}"). I'm answering directly without forcing a DEMO quote or package. If you want to turn this into an editable quote, content drafts, or a business task, switch the intent chip above or ask directly.`;
+      ? `En modo Analizar respondo preguntas sin forzar cotizaciones ni paquetes DEMO. Sobre "${prompt.slice(0, 100)}": si quieres comparar opciones, revisar detalles de un post del Feed o estimar un proyecto, comparte el contexto o cambia la intención arriba a "Contratar servicios", "Generar contenido" o "Tarea de negocio".`
+      : `In Analyze mode I answer questions directly without forcing DEMO quotes or packages. For "${prompt.slice(0, 100)}": share a Feed post or specific details to break it down, or switch the intent chip above to "Hire services", "Generate content", or "Business task" when you want an editable deliverable.`;
   }
 
   if (intent === "business_task") {
