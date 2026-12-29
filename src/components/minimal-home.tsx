@@ -768,7 +768,7 @@ export function MinimalHome({
       // without fixed catalog pricing, build an editable quote clearly labeled UNCONFIRMED.
       const hasMultiServiceSignal =
         resolvedIntent !== "generate_content" &&
-        /\b(bundle|paquete|chef|suv|yacht|yate|cleaning|limpieza|remodel)\b/i.test(trimmed);
+        /\b(bundle|paquete|chef|dinner|cena|suv|yacht|yate|cleaning|limpieza|remodel)\b/i.test(trimmed);
       const asksCustomProduction =
         resolvedIntent === "generate_content" ||
         (!hasMultiServiceSignal &&
