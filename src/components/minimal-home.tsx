@@ -779,7 +779,11 @@ export function MinimalHome({
         );
       const useContextualQuote = !explicitWorkflow && (Boolean(conv.context) || asksCustomProduction);
 
-      const detectedMarketId = detectMarketFromPrompt(contextPrompt, prefs.marketId);
+      const priorThreadText = conv.messages.map((m) => m.text).join(" ");
+      const threadFallbackMarketId =
+        proposal?.marketId ??
+        (priorThreadText ? detectMarketFromPrompt(priorThreadText, prefs.marketId) : prefs.marketId);
+      const detectedMarketId = detectMarketFromPrompt(contextPrompt, threadFallbackMarketId);
       const detectedMarket = resolveMarket(detectedMarketId);
 
       let result: ServiceOsProposal;
