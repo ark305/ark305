@@ -27,12 +27,12 @@ export function HomeStartSwitch({
     <section className="flex flex-col gap-3 rounded-[22px] border border-white/10 bg-white/[0.025] p-4">
       <div className="flex flex-col gap-0.5">
         <p className="text-[11px] font-semibold tracking-[0.12em] text-mute uppercase">
-          {es ? "Pantalla de inicio" : "Default home screen"}
+          {es ? "Inicio: Chat / Feed" : "Default home: Chat / Feed"}
         </p>
         <p className="text-xs text-mute">
           {es
-            ? "Elige si prefieres abrir primero ARK AI o el Social Feed."
-            : "Choose whether ARK opens to ARK AI or the Social Feed first."}
+            ? "Elige si prefieres abrir primero Chat (ARK AI) o el Feed."
+            : "Choose whether ARK opens to Chat (ARK AI) or the Feed first."}
         </p>
       </div>
 
@@ -45,7 +45,7 @@ export function HomeStartSwitch({
             choice === "ai" ? "bg-white text-black" : "text-mute hover:text-white"
           }`}
         >
-          ARK AI
+          Chat
         </button>
         <button
           type="button"
@@ -55,7 +55,7 @@ export function HomeStartSwitch({
             choice === "feed" ? "bg-white text-black" : "text-mute hover:text-white"
           }`}
         >
-          Social Feed
+          Feed
         </button>
       </div>
 

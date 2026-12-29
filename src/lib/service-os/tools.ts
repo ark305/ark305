@@ -59,6 +59,7 @@ export function resolveMarket(marketId: MarketId): ArkMarket {
 }
 
 const MARKET_KEYWORDS: Record<MarketId, string[]> = {
+  miami: ["miami", "brickell", "wynwood", "coral gables", "miami beach", "coconut grove", "design district", "305"],
   "bay-area": ["bay area", "san jose", "palo alto", "silicon valley", "cupertino", "mountain view"],
   "san-francisco": ["san francisco", "soma", "mission", "marina", "embarcadero", "sf"],
   nyc: ["new york", "nyc", "manhattan", "brooklyn", "soho", "midtown"],
@@ -70,6 +71,7 @@ const MARKET_KEYWORDS: Record<MarketId, string[]> = {
 };
 
 const MARKET_PRIMARY_CITIES: Record<MarketId, string[]> = {
+  miami: ["miami", "brickell", "wynwood", "coral gables", "miami beach", "coconut grove"],
   "bay-area": ["bay area", "san jose", "palo alto", "silicon valley", "cupertino", "mountain view"],
   "san-francisco": ["san francisco", "sf"],
   nyc: ["new york city", "new york", "nyc", "manhattan", "brooklyn"],

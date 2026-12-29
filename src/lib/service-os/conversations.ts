@@ -70,7 +70,7 @@ export const ALL_INTENTS: readonly ArkIntent[] = [
 
 export function detectArkIntent(prompt: string, context?: PostContext): ArkIntent {
   const q = prompt.trim().toLowerCase();
-  if (!q) return context ? "analyze_info" : "hire_service";
+  if (!q) return "analyze_info";
 
   // Explicit service-hiring / production / quote signals take priority (e.g., "photography and three reels")
   const hasFilmRequestVerb = /(?:^|(?:please|to|can you|could you)\s+)film\b/i.test(q);
@@ -107,15 +107,24 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
       q,
     );
 
+  // Greetings & ordinary conversational prompts never force a service transaction
+  const isGreetingOrCasual =
+    /^(hi|hey|hello|hola|buenas|buenos días|buenas tardes|buenas noches|qué tal|como estas|cómo estás|thanks|gracias|ok|okay|listo|perfecto)\b/i.test(
+      q,
+    ) && !hasPhysicalOrProductionDeliverable && !hasContentGenSignal && !hasBusinessSignal;
+
+  if (isGreetingOrCasual) return "analyze_info";
   if (hasAnalysisSignal && !hasExplicitBookingVerb) return "analyze_info";
   if (hasServiceHireVerb && hasPhysicalOrProductionDeliverable) return "hire_service";
   if (hasBusinessSignal && !hasPhysicalOrProductionDeliverable) return "business_task";
   if (hasContentGenSignal && !hasPhysicalOrProductionDeliverable) return "generate_content";
-  if (hasServiceHireVerb) return "hire_service";
-  if (q.endsWith("?") || (context && q.length < 70 && !hasContentGenSignal && !hasBusinessSignal)) {
+  if (hasServiceHireVerb && /\b(hire|book|quote|contratar|cotizar|cotización|reservar|bundle|package|paquete|photographer|videographer|chef|suv|yacht|driver|cleaning|remodel)\b/i.test(q)) {
+    return "hire_service";
+  }
+  if (q.endsWith("?") || context) {
     return "analyze_info";
   }
-  return "hire_service";
+  return "analyze_info";
 }
 
 export function buildConversationalReply(
@@ -165,14 +174,25 @@ export function buildConversationalReply(
     }
 
     const asksPrice = /\b(price|cost|how much|budget|precio|cuesta|costo|cuánto)\b/i.test(q);
+    const mentionsMiami = /\b(miami|brickell|wynwood|coral gables|miami beach|305)\b/i.test(q);
     if (asksPrice) {
       return es
-        ? "Sin un servicio o paquete específico seleccionado, los precios reales figuran como SIN CONFIRMAR. Indica el servicio y ciudad (o abre un post del Feed) para preparar una cotización editable sin compromiso."
-        : "Without a specific service or package selected, live vendor pricing is UNCONFIRMED. Share the service and location (or open a Feed post) to build an editable quote with zero commitment.";
+        ? `Sin un servicio específico confirmado${mentionsMiami ? " en Miami" : ""}, los precios figuran como SIN CONFIRMAR. Indica el servicio y detalles para armar un borrador editable sin compromiso.`
+        : `Without a confirmed service scope${mentionsMiami ? " in Miami" : ""}, vendor pricing remains UNCONFIRMED. Share what you need and I can prepare an editable draft with zero commitment.`;
+    }
+    if (/^(hi|hey|hello|hola|buenas|buenos días|buenas tardes|buenas noches|qué tal|como estas|cómo estás)\b/i.test(q)) {
+      return es
+        ? "Hola — soy ARK AI (Demo · no en vivo). Pregúntame lo que necesites: analizar un post del Feed, redactar guiones, organizar una tarea o cotizar un servicio en Miami u otra ciudad. Nada se envía ni se cobra sin tu aprobación."
+        : "Hi — I'm ARK AI (Demo · not live). Ask me anything: break down a Feed post, draft scripts, plan a business task, or scope a service in Miami or another city. Nothing is sent or booked without your approval.";
+    }
+    if (mentionsMiami) {
+      return es
+        ? `Entendido en Miami sobre "${prompt.slice(0, 90)}". En esta demo respondo sin forzar cotizaciones ni inventar disponibilidad en vivo. Si quieres que prepare un borrador editable para Miami (con precios desconocidos marcados SIN CONFIRMAR), dime qué entregables necesitas o cambia la intención a "Contratar servicios".`
+        : `Got it for Miami regarding "${prompt.slice(0, 90)}". In this demo I answer directly without forcing quotes or inventing live availability. If you want an editable Miami draft (with unknown pricing labeled UNCONFIRMED), tell me the deliverables or switch intent to "Hire services".`;
     }
     return es
-      ? `En modo Analizar respondo preguntas sin forzar cotizaciones ni paquetes DEMO. Sobre "${prompt.slice(0, 100)}": si quieres comparar opciones, revisar detalles de un post del Feed o estimar un proyecto, comparte el contexto o cambia la intención arriba a "Contratar servicios", "Generar contenido" o "Tarea de negocio".`
-      : `In Analyze mode I answer questions directly without forcing DEMO quotes or packages. For "${prompt.slice(0, 100)}": share a Feed post or specific details to break it down, or switch the intent chip above to "Hire services", "Generate content", or "Business task" when you want an editable deliverable.`;
+      ? `Sobre "${prompt.slice(0, 100)}": puedo ayudarte a analizarlo, preparar ideas/guiones o estructurar un borrador sin forzar una cotización. Si quieres cotizar proveedores, dime los entregables y la ciudad, o cambia la intención a "Contratar servicios".`
+      : `Regarding "${prompt.slice(0, 100)}": I can break this down, draft ideas/scripts, or structure a plan without forcing a quote. If you'd like vendor quotes, share the deliverables and city, or switch intent to "Hire services".`;
   }
 
   if (intent === "business_task") {
@@ -471,7 +491,7 @@ export function createEmptyConversation(context?: PostContext, locale: Locale = 
     id: `conv-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
     title,
     context,
-    intent: context ? "analyze_info" : "hire_service",
+    intent: "analyze_info",
     messages: [],
     draftText: "",
     createdAt: now,
