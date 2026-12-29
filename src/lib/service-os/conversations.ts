@@ -572,19 +572,80 @@ export function buildContextualQuoteProposal(input: {
       ? "Carousel / Shorts"
       : "Instagram Reels";
 
+  const linkedInTemplates: { format: string; hook: string; caption: string }[] = [
+    {
+      format: es ? "LinkedIn 1 · Post de autoridad" : "LinkedIn 1 · Thought-leadership post",
+      hook: es
+        ? "Lo que está cambiando la forma de ganar clientes esta semana"
+        : "What is changing how service businesses win clients right now",
+      caption: es
+        ? "Publicación editable de 3 párrafos: contexto real, 3 aprendizajes accionables y pregunta abierta para comentarios."
+        : "Editable 3-paragraph post: real context, 3 actionable takeaways, and an open question to drive comments.",
+    },
+    {
+      format: es ? "LinkedIn 2 · Caso y proceso" : "LinkedIn 2 · Process breakdown",
+      hook: es
+        ? "Cómo pasamos de una consulta inicial a una propuesta clara sin fricción"
+        : "How we turn an inbound inquiry into a clear proposal without friction",
+      caption: es
+        ? "Estructura de post lista para personalizar con tus cifras verificadas y aprobar antes de publicar."
+        : "Post copy ready to customize with your verified numbers and approve before publishing.",
+    },
+    {
+      format: es ? "LinkedIn 3 · Pregunta frecuente + CTA" : "LinkedIn 3 · Client FAQ + CTA",
+      hook: es
+        ? "La objeción que más escuchamos antes de contratar — respondida con transparencia"
+        : "The #1 client question before hiring — answered plainly",
+      caption: es
+        ? "Copy conciso para LinkedIn con cierre directo a mensaje privado o llamada exploratoria."
+        : "Concise LinkedIn post copy with a direct call to message or book an intro call.",
+    },
+  ];
+
+  const carouselTemplates: { format: string; hook: string; caption: string }[] = [
+    {
+      format: es ? "Carrusel 1 · Portada + 5 slides" : "Carousel 1 · Cover + 5 slides",
+      hook: es
+        ? "Slide 1: 5 pasos para mejorar tus resultados sin perder tiempo"
+        : "Slide 1: 5 steps to improve results without wasting time",
+      caption: es
+        ? "Estructura slide por slide (portada, 3 puntos clave, prueba y slide final con CTA). Edita cada texto antes de aprobar."
+        : "Slide-by-slide outline (cover, 3 key points, proof, and closing CTA slide). Edit any slide before approving.",
+    },
+    {
+      format: es ? "Carrusel 2 · Comparativa visual" : "Carousel 2 · Visual breakdown",
+      hook: es
+        ? "Slide 1: Antes vs. después de ordenar tu proceso comercial"
+        : "Slide 1: Before vs. after streamlining your client workflow",
+      caption: es
+        ? "Guía visual de 6 slides con titulares cortos y caption listo para guardar o compartir."
+        : "6-slide visual guide with concise headlines and a save-worthy caption.",
+    },
+    {
+      format: es ? "Carrusel 3 · Checklist accionable" : "Carousel 3 · Actionable checklist",
+      hook: es
+        ? "Slide 1: Checklist rápido antes de lanzar tu próxima campaña"
+        : "Slide 1: Quick checklist before launching your next campaign",
+      caption: es
+        ? "Checklist editable en formato carrusel para generar guardados y consultas por DM."
+        : "Editable checklist formatted for carousel slides to drive saves and DM inquiries.",
+    },
+  ];
+
+  const activeTemplates = wantsLinkedIn
+    ? linkedInTemplates
+    : wantsCarousel
+      ? carouselTemplates
+      : draftTemplates;
+
   const contentDrafts: ContentDraft[] =
     intent === "generate_content" || wantsReels || Boolean(scriptCountMatch)
       ? Array.from({ length: draftCount }, (_, idx) => {
-          const tpl = draftTemplates[idx % draftTemplates.length];
-          const formatLabel = wantsLinkedIn
-            ? tpl.format.replace(/^Reel\s+\d+/i, `LinkedIn ${idx + 1}`)
-            : wantsCarousel
-              ? tpl.format.replace(/^Reel\s+\d+/i, es ? `Carrusel ${idx + 1}` : `Carousel ${idx + 1}`)
-              : tpl.format;
+          const tpl = activeTemplates[idx % activeTemplates.length];
           return {
             id: `cd-${Date.now()}-${idx + 1}`,
             channel: draftChannel,
-            format: formatLabel,
+            format: tpl.format,
             hook: tpl.hook,
             caption: tpl.caption,
             collabSuggestion: context ? `@${context.authorHandle}` : "@ark305",

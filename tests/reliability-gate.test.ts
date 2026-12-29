@@ -266,6 +266,7 @@ describe("ARK305 Reliability Gate — Intent & Route Separation", () => {
     assert.equal(linkedInProposal.items.length, 0);
     assert.equal(linkedInProposal.contentDrafts[0].channel, "LinkedIn");
     assert.match(linkedInProposal.contentDrafts[0].format, /^LinkedIn 1/);
+    assert.doesNotMatch(linkedInProposal.contentDrafts[0].caption, /\bscript\b/i);
   });
 
   it("keeps ordinary chat, greetings, acknowledgments, and explanatory questions conversational (analyze_info)", () => {
