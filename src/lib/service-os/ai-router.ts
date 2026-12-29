@@ -131,7 +131,7 @@ export function classifyTaskRoute(
     };
   }
 
-  if (/\b(reel|reels|video|audio|voz|voice|shoot|sesión|sesion|foto|photo|audiovisual|carrusel|carousel|content|contenido|linkedin|instagram)\b/i.test(q)) {
+  if (/\b(reel|reels|video|audio|voz|voice|shoot|film|filmar|grabar|clip|clips|videographer|videógrafo|sesión|sesion|foto|photo|audiovisual|carrusel|carousel|content|contenido|linkedin|instagram)\b/i.test(q)) {
     return {
       prompt,
       explicitWorkflow,
