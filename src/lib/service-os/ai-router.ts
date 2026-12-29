@@ -124,7 +124,7 @@ export function classifyTaskRoute(
   // service planning (strong_reasoning) — never to AI video/voice generation (gpu_media).
   const isScriptOrCopyOnly =
     /\b(write|draft|script|scripts|caption|captions|hook|hooks|copy|escribe|redacta|guion|guiones)\b/i.test(q) &&
-    !/\b(hire|book|quote|shoot|film|filmar|grabar|contratar|cotizar|reservar|photography|photo|photos|photographer|fotografía|fotógrafo|sesión)\b/i.test(
+    !/\b(hire|book|quote|shoot|film|filmar|grabar|contratar|cotizar|reservar|photography|photo|photos|photographer|fotografía|fotógrafo|sesión|chef|dinner|cena|suv|yacht|yate|driver|chofer|chauffeur|hotel|airport|flight|cleaning|remodel|bundle|paquete)\b/i.test(
       q,
     );
 
