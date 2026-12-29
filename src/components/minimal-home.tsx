@@ -870,7 +870,12 @@ export function MinimalHome({
       show(c.whatsappDemoToast);
       return;
     }
-    const text = prompt.trim() || c.whatsappDefaultMsg;
+    const quoteSummary = proposal
+      ? locale === "es"
+        ? `Hola ARK305, quiero revisar mi cotización ${proposal.id} en ${proposal.marketLabel}: ${proposal.prompt}`
+        : `Hi ARK305, I'd like to review my quote ${proposal.id} in ${proposal.marketLabel}: ${proposal.prompt}`
+      : "";
+    const text = quoteSummary || prompt.trim() || c.whatsappDefaultMsg;
     const url = `https://wa.me/${RAW_WHATSAPP}?text=${encodeURIComponent(text)}`;
     window.open(url, "_blank", "noopener,noreferrer");
   };
