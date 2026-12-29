@@ -256,12 +256,15 @@ export function buildContextualQuoteProposal(input: {
   locale: Locale;
   marketId: MarketId;
   marketLabel: string;
-  mode: "live" | "demo";
+  mode: "demo";
   conversationId: string;
   marginPct: number;
 }): ServiceOsProposal {
-  const { prompt, intent, context, priorContextText, locale, marketId, marketLabel, mode, conversationId, marginPct } =
+  const { prompt, intent, context, priorContextText, locale, marketId, marketLabel, conversationId, marginPct } =
     input;
+  // Local contextual quotes have no backend evidence for that exact quote/provider,
+  // so they must never be labeled Live.
+  const mode = "demo" as const;
   const es = locale === "es";
   const now = new Date().toISOString();
   const q = prompt.toLowerCase();
@@ -313,14 +316,18 @@ export function buildContextualQuoteProposal(input: {
       name: es
         ? `Fotografía profesional${context ? ` · @${context.authorHandle}` : ""}`
         : `Professional Photography${context ? ` · @${context.authorHandle}` : ""}`,
-      providerName: es ? "Por asignar · proveedor verificado" : "TBD · verified local photographer",
+      providerName: es
+        ? "Por asignar · fotógrafo local (SIN CONFIRMAR)"
+        : "TBD · local photographer (UNCONFIRMED)",
       category: "content",
       marketLabel: area,
       deliverable: es
         ? "Sesión editorial completa + galería retocada en alta resolución"
         : "Full editorial shoot + retouched high-res gallery",
       owner: es ? "Productor ARK" : "ARK Producer",
-      slot: es ? "Horario por confirmar" : "Time slot to confirm",
+      slot: es
+        ? "Disponibilidad y entrega SIN CONFIRMAR"
+        : "Availability & delivery UNCONFIRMED",
       costCents: 0,
       pricingStatus: "unconfirmed",
       included: true,
@@ -334,14 +341,18 @@ export function buildContextualQuoteProposal(input: {
       name: es
         ? `Producción de ${requestedCount} Reels verticales`
         : `${requestedCount} Vertical Reels Production`,
-      providerName: es ? "Por asignar · filmmaker + edición" : "TBD · filmmaker & editor",
+      providerName: es
+        ? "Por asignar · filmmaker + edición (SIN CONFIRMAR)"
+        : "TBD · filmmaker & editor (UNCONFIRMED)",
       category: "content",
       marketLabel: area,
       deliverable: es
         ? `${requestedCount} Reels editados (9:16), hooks, subtítulos y entrega lista para publicar`
         : `${requestedCount} edited vertical Reels (9:16), hooks, captions, and publish-ready export`,
       owner: es ? "Equipo de video ARK" : "ARK Video Team",
-      slot: es ? "Entrega estimada: 48–72h tras rodaje" : "Est. delivery: 48–72h post-shoot",
+      slot: es
+        ? "Disponibilidad y entrega SIN CONFIRMAR"
+        : "Availability & delivery UNCONFIRMED",
       costCents: 0,
       pricingStatus: "unconfirmed",
       included: true,
@@ -355,12 +366,16 @@ export function buildContextualQuoteProposal(input: {
       name: es
         ? `Solicitud a medida${context ? ` · @${context.authorHandle}` : ""}`
         : `Custom Service Request${context ? ` · @${context.authorHandle}` : ""}`,
-      providerName: es ? "Por confirmar con proveedor" : "To be confirmed with provider",
+      providerName: es
+        ? "Proveedor por asignar (SIN CONFIRMAR)"
+        : "TBD · provider UNCONFIRMED",
       category: "other",
       marketLabel: area,
       deliverable: prompt.slice(0, 140),
       owner: es ? "Coordinador ARK" : "ARK Coordinator",
-      slot: es ? "Por agendar" : "To be scheduled",
+      slot: es
+        ? "Disponibilidad y entrega SIN CONFIRMAR"
+        : "Availability & delivery UNCONFIRMED",
       costCents: 0,
       pricingStatus: "unconfirmed",
       included: true,

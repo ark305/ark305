@@ -807,7 +807,7 @@ export function MinimalHome({
           locale,
           marketId: detectedMarketId,
           marketLabel: conv.context?.location ?? detectedMarket.label,
-          mode: hasLiveSession && arkApiReady ? "live" : "demo",
+          mode: "demo",
           conversationId: conv.id,
           marginPct: prefs.defaultMarginPct,
         });
