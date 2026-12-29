@@ -345,53 +345,107 @@ export function buildContextualQuoteProposal(input: {
     });
   }
 
-  const draftTemplates: { format: string; hook: string; caption: string }[] = [
-    {
-      format: es ? "Reel 1 · Hook de propiedad / resultado" : "Reel 1 · Property / outcome hook",
-      hook: es
-        ? `Lo que nadie te muestra de ${context?.location ?? area} en 20 segundos`
-        : `What most people miss in ${context?.location ?? area} — 20s walkthrough`,
-      caption: es
-        ? `Recorrido guiado basado en @${context?.authorHandle ?? "ark305"}. Edita el copy antes de aprobar.`
-        : `Guided walkthrough based on @${context?.authorHandle ?? "ark305"}. Edit copy before approving.`,
-    },
-    {
-      format: es ? "Reel 2 · Detalles y valor clave" : "Reel 2 · Key details & value",
-      hook: es
-        ? "3 detalles que cambian el valor de esta oportunidad"
-        : "3 details that define the value of this opportunity",
-      caption: es
-        ? "Enfoque directo a cliente: ubicación, diferenciadores y llamada a la acción clara."
-        : "Client-first angle: location, differentiators, and clear CTA.",
-    },
-    {
-      format: es ? "Reel 3 · Tour rápido + CTA directa" : "Reel 3 · Quick tour + direct CTA",
-      hook: es
-        ? `¿Vale la pena esto en ${context?.location ?? area}? Mira los datos clave`
-        : `Worth a closer look in ${context?.location ?? area}? Here are the real highlights`,
-      caption: es
-        ? "Cierre directo para agendar visita o pedir disponibilidad con aprobación previa."
-        : "Direct close to schedule a walkthrough or request details with explicit approval.",
-    },
-    {
-      format: es ? "Reel 4 · Comparativa local" : "Reel 4 · Local comparison",
-      hook: es
-        ? `Cómo se compara esta opción frente al resto de ${context?.location ?? area}`
-        : `How this stands out across ${context?.location ?? area}`,
-      caption: es
-        ? "Puntos objetivos sin inventar cifras no confirmadas."
-        : "Objective highlights without inventing unconfirmed figures.",
-    },
-    {
-      format: es ? "Reel 5 · Detrás de cámaras / prueba" : "Reel 5 · Behind the scenes / proof",
-      hook: es
-        ? "Paso a paso de lo que ocurre antes de cerrar"
-        : "Behind the scenes before the deal closes",
-      caption: es
-        ? "Contenido de confianza listo para ajustar y aprobar pieza por pieza."
-        : "Trust-building copy ready to edit and approve piece by piece.",
-    },
-  ];
+  const isPropertyContext =
+    Boolean(context) ||
+    /\b(property|listing|real estate|condo|house|penthouse|villa|apartment|propiedad|inmueble|bienes raíces|departamento|casa)\b/i.test(
+      q,
+    );
+
+  const draftTemplates: { format: string; hook: string; caption: string }[] = isPropertyContext
+    ? [
+        {
+          format: es ? "Reel 1 · Hook de propiedad / resultado" : "Reel 1 · Property / outcome hook",
+          hook: es
+            ? `Lo que nadie te muestra de ${context?.location ?? area} en 20 segundos`
+            : `What most people miss in ${context?.location ?? area} — 20s walkthrough`,
+          caption: es
+            ? `Recorrido guiado basado en @${context?.authorHandle ?? "ark305"}. Edita el copy antes de aprobar.`
+            : `Guided walkthrough based on @${context?.authorHandle ?? "ark305"}. Edit copy before approving.`,
+        },
+        {
+          format: es ? "Reel 2 · Detalles y valor clave" : "Reel 2 · Key details & value",
+          hook: es
+            ? "3 detalles que cambian el valor de esta oportunidad"
+            : "3 details that define the value of this opportunity",
+          caption: es
+            ? "Enfoque directo a cliente: ubicación, diferenciadores y llamada a la acción clara."
+            : "Client-first angle: location, differentiators, and clear CTA.",
+        },
+        {
+          format: es ? "Reel 3 · Tour rápido + CTA directa" : "Reel 3 · Quick tour + direct CTA",
+          hook: es
+            ? `¿Vale la pena esto en ${context?.location ?? area}? Mira los datos clave`
+            : `Worth a closer look in ${context?.location ?? area}? Here are the real highlights`,
+          caption: es
+            ? "Cierre directo para agendar visita o pedir disponibilidad con aprobación previa."
+            : "Direct close to schedule a walkthrough or request details with explicit approval.",
+        },
+        {
+          format: es ? "Reel 4 · Comparativa local" : "Reel 4 · Local comparison",
+          hook: es
+            ? `Cómo se compara esta opción frente al resto de ${context?.location ?? area}`
+            : `How this stands out across ${context?.location ?? area}`,
+          caption: es
+            ? "Puntos objetivos sin inventar cifras no confirmadas."
+            : "Objective highlights without inventing unconfirmed figures.",
+        },
+        {
+          format: es ? "Reel 5 · Detrás de cámaras / prueba" : "Reel 5 · Behind the scenes / proof",
+          hook: es
+            ? "Paso a paso de lo que ocurre antes de cerrar"
+            : "Behind the scenes before the deal closes",
+          caption: es
+            ? "Contenido de confianza listo para ajustar y aprobar pieza por pieza."
+            : "Trust-building copy ready to edit and approve piece by piece.",
+        },
+      ]
+    : [
+        {
+          format: es ? "Reel 1 · Problema → solución en 20s" : "Reel 1 · Problem → solution in 20s",
+          hook: es
+            ? "El error que le cuesta clientes a tu negocio cada semana (y cómo evitarlo)"
+            : "The mistake costing your business clients every week (and how to fix it)",
+          caption: es
+            ? "Guion corto de alto impacto: abre con el problema, muestra tu solución en 3 pasos y cierra con CTA directa."
+            : "Short high-impact script: open with the pain point, show your 3-step solution, and close with a direct CTA.",
+        },
+        {
+          format: es ? "Reel 2 · Prueba de valor y diferenciador" : "Reel 2 · Value proof & differentiator",
+          hook: es
+            ? "3 razones por las que los clientes eligen tu servicio frente a la competencia"
+            : "3 reasons clients choose your business over the competition",
+          caption: es
+            ? "Enfoque claro en resultados reales, diferenciadores y una invitación directa a escribir por DM."
+            : "Clear focus on real outcomes, key differentiators, and a direct invitation to reach out.",
+        },
+        {
+          format: es ? "Reel 3 · Detrás de cámaras + CTA" : "Reel 3 · Behind the scenes + CTA",
+          hook: es
+            ? "Así trabajamos un pedido real de principio a fin en menos de 30 segundos"
+            : "How we deliver a real client project start to finish in under 30 seconds",
+          caption: es
+            ? "Muestra el proceso real de tu negocio para generar confianza y convertir seguidores en consultas."
+            : "Show your real process to build trust and turn viewers into qualified inquiries.",
+        },
+        {
+          format: es ? "Reel 4 · Pregunta frecuente de clientes" : "Reel 4 · Top client FAQ",
+          hook: es
+            ? "La pregunta que más nos hacen antes de contratar — respondida sin rodeos"
+            : "The #1 question clients ask before hiring us — answered plainly",
+          caption: es
+            ? "Responde objeciones comunes de forma honesta y editable antes de publicar."
+            : "Address common objections honestly; edit any line before approving.",
+        },
+        {
+          format: es ? "Reel 5 · Historia de cliente / oferta" : "Reel 5 · Client story / offer",
+          hook: es
+            ? "Antes y después: qué cambia cuando optimizas este paso en tu negocio"
+            : "Before & after: what changes when you streamline this step in your business",
+          caption: es
+            ? "Borrador listo para ajustar con tus propios datos verificados y aprobar pieza por pieza."
+            : "Editable draft ready to customize with your verified details and approve piece by piece.",
+        },
+      ];
 
   const contentDrafts: ContentDraft[] =
     intent === "generate_content" || wantsReels || Boolean(scriptCountMatch)
