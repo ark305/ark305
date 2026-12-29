@@ -105,18 +105,23 @@ export function serviceMatchesMarket(
   return codes ? codes.some((code) => matchesWord(raw, code, true)) : false;
 }
 
-export function detectMarketFromPrompt(prompt: string, fallback: MarketId): MarketId {
+export function detectExplicitMarketFromText(text: string): MarketId | null {
+  if (!text.trim()) return null;
   // Pass 1: explicit city/metro names always take precedence over neighborhoods or incidental words.
   for (const m of ARK_MARKETS) {
     const cities = MARKET_PRIMARY_CITIES[m.id] ?? [m.label.toLowerCase()];
-    if (cities.some((c) => matchesWord(prompt, c))) return m.id;
+    if (cities.some((c) => matchesWord(text, c))) return m.id;
   }
   // Pass 2: case-sensitive uppercase metro codes (DC, LA).
   for (const m of ARK_MARKETS) {
     const codes = MARKET_UPPER_CODES[m.id];
-    if (codes?.some((code) => matchesWord(prompt, code, true))) return m.id;
+    if (codes?.some((code) => matchesWord(text, code, true))) return m.id;
   }
-  return fallback;
+  return null;
+}
+
+export function detectMarketFromPrompt(prompt: string, fallback: MarketId): MarketId {
+  return detectExplicitMarketFromText(prompt) ?? fallback;
 }
 
 export function selectMarketServices(

@@ -24,6 +24,7 @@ import {
   loadActiveConversationId,
   loadConversations,
   readPendingPostContext,
+  resolveConversationMarket,
   saveActiveConversationId,
   upsertConversation,
 } from "@/lib/service-os/conversations";
@@ -34,7 +35,6 @@ import {
   hasApprovableWork,
   runOrchestration,
 } from "@/lib/service-os/orchestrator";
-import { detectMarketFromPrompt, resolveMarket } from "@/lib/service-os/tools";
 import {
   DEFAULT_PREFS,
   findOperation,
@@ -788,14 +788,13 @@ export function MinimalHome({
         .filter((m) => m.role === "user")
         .map((m) => m.text)
         .join(" ");
-      const contextMarketId = conv.context?.location
-        ? detectMarketFromPrompt(conv.context.location, prefs.marketId)
-        : prefs.marketId;
-      const threadFallbackMarketId =
-        proposal?.marketId ??
-        (priorUserText ? detectMarketFromPrompt(priorUserText, contextMarketId) : contextMarketId);
-      const detectedMarketId = detectMarketFromPrompt(contextPrompt, threadFallbackMarketId);
-      const detectedMarket = resolveMarket(detectedMarketId);
+      const resolvedMarket = resolveConversationMarket({
+        prompt: contextPrompt,
+        priorUserText,
+        activeProposalMarketId: proposal?.marketId,
+        postContext: conv.context,
+        fallbackMarketId: prefs.marketId,
+      });
 
       let result: ServiceOsProposal;
       if (useContextualQuote) {
@@ -805,8 +804,8 @@ export function MinimalHome({
           context: conv.context,
           priorContextText: priorUserText,
           locale,
-          marketId: detectedMarketId,
-          marketLabel: conv.context?.location ?? detectedMarket.label,
+          marketId: resolvedMarket.marketId,
+          marketLabel: resolvedMarket.marketLabel,
           mode: "demo",
           conversationId: conv.id,
           marginPct: prefs.defaultMarginPct,
@@ -815,7 +814,7 @@ export function MinimalHome({
         const orchestrated = await runOrchestration({
           prompt: contextPrompt,
           workflow: routeWorkflow,
-          marketId: detectedMarketId,
+          marketId: resolvedMarket.marketId,
           locale,
           marginPct: explicitWorkflow === "commercial_bundle" ? 0 : prefs.defaultMarginPct,
           signal: controller.signal,

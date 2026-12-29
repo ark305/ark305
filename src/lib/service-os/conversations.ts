@@ -1,5 +1,6 @@
 import type { MarketId } from "@/lib/ark-api";
 import type { Locale } from "@/lib/locale";
+import { detectExplicitMarketFromText, resolveMarket } from "./tools";
 import type {
   ArkConversation,
   ArkIntent,
@@ -244,6 +245,72 @@ export function buildConversationalReply(
 }
 
 /**
+ * Resolves the effective marketId and display marketLabel for a conversation turn.
+ * Priority: explicit location in current prompt > active quote market > explicit
+ * location in prior user messages > linked Feed post location > user default market.
+ * Ensures displayed city and quote marketId always agree.
+ */
+export function resolveConversationMarket(input: {
+  prompt: string;
+  priorUserText?: string;
+  activeProposalMarketId?: MarketId;
+  postContext?: PostContext;
+  fallbackMarketId: MarketId;
+}): { marketId: MarketId; marketLabel: string; overriddenByExplicitLocation: boolean } {
+  const { prompt, priorUserText, activeProposalMarketId, postContext, fallbackMarketId } = input;
+  const contextMarketId = postContext?.location
+    ? detectExplicitMarketFromText(postContext.location)
+    : null;
+
+  const explicitPromptMarket = detectExplicitMarketFromText(prompt);
+  if (explicitPromptMarket) {
+    return {
+      marketId: explicitPromptMarket,
+      marketLabel: resolveMarket(explicitPromptMarket).label,
+      overriddenByExplicitLocation: Boolean(
+        postContext?.location && contextMarketId !== explicitPromptMarket,
+      ),
+    };
+  }
+
+  if (activeProposalMarketId) {
+    return {
+      marketId: activeProposalMarketId,
+      marketLabel: resolveMarket(activeProposalMarketId).label,
+      overriddenByExplicitLocation: Boolean(
+        postContext?.location && contextMarketId !== activeProposalMarketId,
+      ),
+    };
+  }
+
+  const explicitPriorMarket = detectExplicitMarketFromText(priorUserText ?? "");
+  if (explicitPriorMarket) {
+    return {
+      marketId: explicitPriorMarket,
+      marketLabel: resolveMarket(explicitPriorMarket).label,
+      overriddenByExplicitLocation: Boolean(
+        postContext?.location && contextMarketId !== explicitPriorMarket,
+      ),
+    };
+  }
+
+  if (postContext?.location) {
+    const resolvedId = contextMarketId ?? fallbackMarketId;
+    return {
+      marketId: resolvedId,
+      marketLabel: contextMarketId ? resolveMarket(contextMarketId).label : postContext.location,
+      overriddenByExplicitLocation: false,
+    };
+  }
+
+  return {
+    marketId: fallbackMarketId,
+    marketLabel: resolveMarket(fallbackMarketId).label,
+    overriddenByExplicitLocation: false,
+  };
+}
+
+/**
  * Builds an honest, editable quote for contextual service/content requests
  * (e.g., "photography and three reels" on a real estate listing) where unknown
  * prices are explicitly labeled UNCONFIRMED rather than invented.
@@ -268,7 +335,7 @@ export function buildContextualQuoteProposal(input: {
   const es = locale === "es";
   const now = new Date().toISOString();
   const q = prompt.toLowerCase();
-  const area = context?.location || marketLabel;
+  const area = marketLabel || context?.location || "Miami";
 
   const items: ExecutionItem[] = [];
   const wantsPhoto = /\b(photo|photos|photography|photographer|shoot|fotografía|foto|fotos|sesión)\b/i.test(q);
@@ -398,8 +465,8 @@ export function buildContextualQuoteProposal(input: {
         {
           format: es ? "Reel 1 · Hook de propiedad / resultado" : "Reel 1 · Property / outcome hook",
           hook: es
-            ? `Lo que nadie te muestra de ${context?.location ?? area} en 20 segundos`
-            : `What most people miss in ${context?.location ?? area} — 20s walkthrough`,
+            ? `Lo que nadie te muestra de ${area} en 20 segundos`
+            : `What most people miss in ${area} — 20s walkthrough`,
           caption: es
             ? `Recorrido guiado basado en @${context?.authorHandle ?? "ark305"}. Edita el copy antes de aprobar.`
             : `Guided walkthrough based on @${context?.authorHandle ?? "ark305"}. Edit copy before approving.`,
@@ -416,8 +483,8 @@ export function buildContextualQuoteProposal(input: {
         {
           format: es ? "Reel 3 · Tour rápido + CTA directa" : "Reel 3 · Quick tour + direct CTA",
           hook: es
-            ? `¿Vale la pena esto en ${context?.location ?? area}? Mira los datos clave`
-            : `Worth a closer look in ${context?.location ?? area}? Here are the real highlights`,
+            ? `¿Vale la pena esto en ${area}? Mira los datos clave`
+            : `Worth a closer look in ${area}? Here are the real highlights`,
           caption: es
             ? "Cierre directo para agendar visita o pedir disponibilidad con aprobación previa."
             : "Direct close to schedule a walkthrough or request details with explicit approval.",
@@ -425,8 +492,8 @@ export function buildContextualQuoteProposal(input: {
         {
           format: es ? "Reel 4 · Comparativa local" : "Reel 4 · Local comparison",
           hook: es
-            ? `Cómo se compara esta opción frente al resto de ${context?.location ?? area}`
-            : `How this stands out across ${context?.location ?? area}`,
+            ? `Cómo se compara esta opción frente al resto de ${area}`
+            : `How this stands out across ${area}`,
           caption: es
             ? "Puntos objetivos sin inventar cifras no confirmadas."
             : "Objective highlights without inventing unconfirmed figures.",
