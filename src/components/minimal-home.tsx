@@ -788,9 +788,12 @@ export function MinimalHome({
         .filter((m) => m.role === "user")
         .map((m) => m.text)
         .join(" ");
+      const contextMarketId = conv.context?.location
+        ? detectMarketFromPrompt(conv.context.location, prefs.marketId)
+        : prefs.marketId;
       const threadFallbackMarketId =
         proposal?.marketId ??
-        (priorUserText ? detectMarketFromPrompt(priorUserText, prefs.marketId) : prefs.marketId);
+        (priorUserText ? detectMarketFromPrompt(priorUserText, contextMarketId) : contextMarketId);
       const detectedMarketId = detectMarketFromPrompt(contextPrompt, threadFallbackMarketId);
       const detectedMarket = resolveMarket(detectedMarketId);
 
