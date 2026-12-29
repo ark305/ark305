@@ -779,10 +779,13 @@ export function MinimalHome({
         );
       const useContextualQuote = !explicitWorkflow && (Boolean(conv.context) || asksCustomProduction);
 
-      const priorThreadText = conv.messages.map((m) => m.text).join(" ");
+      const priorUserText = conv.messages
+        .filter((m) => m.role === "user")
+        .map((m) => m.text)
+        .join(" ");
       const threadFallbackMarketId =
         proposal?.marketId ??
-        (priorThreadText ? detectMarketFromPrompt(priorThreadText, prefs.marketId) : prefs.marketId);
+        (priorUserText ? detectMarketFromPrompt(priorUserText, prefs.marketId) : prefs.marketId);
       const detectedMarketId = detectMarketFromPrompt(contextPrompt, threadFallbackMarketId);
       const detectedMarket = resolveMarket(detectedMarketId);
 
