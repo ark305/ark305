@@ -795,6 +795,7 @@ export function MinimalHome({
           prompt: contextPrompt,
           intent: resolvedIntent,
           context: conv.context,
+          priorContextText: priorUserText,
           locale,
           marketId: detectedMarketId,
           marketLabel: conv.context?.location ?? detectedMarket.label,

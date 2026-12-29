@@ -252,6 +252,7 @@ export function buildContextualQuoteProposal(input: {
   prompt: string;
   intent: ArkIntent;
   context?: PostContext;
+  priorContextText?: string;
   locale: Locale;
   marketId: MarketId;
   marketLabel: string;
@@ -259,7 +260,8 @@ export function buildContextualQuoteProposal(input: {
   conversationId: string;
   marginPct: number;
 }): ServiceOsProposal {
-  const { prompt, intent, context, locale, marketId, marketLabel, mode, conversationId, marginPct } = input;
+  const { prompt, intent, context, priorContextText, locale, marketId, marketLabel, mode, conversationId, marginPct } =
+    input;
   const es = locale === "es";
   const now = new Date().toISOString();
   const q = prompt.toLowerCase();
@@ -365,11 +367,12 @@ export function buildContextualQuoteProposal(input: {
     });
   }
 
+  const propertyPattern =
+    /\b(property|listing|real estate|condo|house|penthouse|villa|apartment|propiedad|inmueble|bienes raíces|departamento|casa)\b/i;
   const isPropertyContext =
     Boolean(context) ||
-    /\b(property|listing|real estate|condo|house|penthouse|villa|apartment|propiedad|inmueble|bienes raíces|departamento|casa)\b/i.test(
-      q,
-    );
+    propertyPattern.test(q) ||
+    (Boolean(priorContextText) && propertyPattern.test(priorContextText ?? ""));
 
   const draftTemplates: { format: string; hook: string; caption: string }[] = isPropertyContext
     ? [
