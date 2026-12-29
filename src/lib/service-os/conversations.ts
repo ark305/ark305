@@ -572,65 +572,197 @@ export function buildContextualQuoteProposal(input: {
       ? "Carousel / Shorts"
       : "Instagram Reels";
 
-  const linkedInTemplates: { format: string; hook: string; caption: string }[] = [
-    {
-      format: es ? "LinkedIn 1 · Post de autoridad" : "LinkedIn 1 · Thought-leadership post",
-      hook: es
-        ? "Lo que está cambiando la forma de ganar clientes esta semana"
-        : "What is changing how service businesses win clients right now",
-      caption: es
-        ? "Publicación editable de 3 párrafos: contexto real, 3 aprendizajes accionables y pregunta abierta para comentarios."
-        : "Editable 3-paragraph post: real context, 3 actionable takeaways, and an open question to drive comments.",
-    },
-    {
-      format: es ? "LinkedIn 2 · Caso y proceso" : "LinkedIn 2 · Process breakdown",
-      hook: es
-        ? "Cómo pasamos de una consulta inicial a una propuesta clara sin fricción"
-        : "How we turn an inbound inquiry into a clear proposal without friction",
-      caption: es
-        ? "Estructura de post lista para personalizar con tus cifras verificadas y aprobar antes de publicar."
-        : "Post copy ready to customize with your verified numbers and approve before publishing.",
-    },
-    {
-      format: es ? "LinkedIn 3 · Pregunta frecuente + CTA" : "LinkedIn 3 · Client FAQ + CTA",
-      hook: es
-        ? "La objeción que más escuchamos antes de contratar — respondida con transparencia"
-        : "The #1 client question before hiring — answered plainly",
-      caption: es
-        ? "Copy conciso para LinkedIn con cierre directo a mensaje privado o llamada exploratoria."
-        : "Concise LinkedIn post copy with a direct call to message or book an intro call.",
-    },
-  ];
+  const linkedInTemplates: { format: string; hook: string; caption: string }[] = isPropertyContext
+    ? [
+        {
+          format: es ? "LinkedIn 1 · Destacado de propiedad" : "LinkedIn 1 · Property highlight post",
+          hook: es
+            ? `Por qué esta propiedad en ${area} destaca frente al mercado actual`
+            : `Why this ${area} listing stands out in today's market`,
+          caption: es
+            ? `Publicación editable de 3 párrafos sobre ${area}: ubicación, diferenciadores clave y CTA para solicitar ficha o visita.`
+            : `Editable 3-paragraph post about ${area}: location, key differentiators, and a CTA to request details or a showing.`,
+        },
+        {
+          format: es ? "LinkedIn 2 · Análisis de ubicación" : "LinkedIn 2 · Neighborhood insight",
+          hook: es
+            ? `3 puntos clave sobre la demanda inmobiliaria en ${area}`
+            : `3 takeaways on buyer demand and value in ${area}`,
+          caption: es
+            ? "Copy profesional listo para ajustar con tus datos verificados antes de publicar."
+            : "Professional post copy ready to customize with your verified numbers before publishing.",
+        },
+        {
+          format: es ? "LinkedIn 3 · Detalles de la oportunidad" : "LinkedIn 3 · Listing walkthrough",
+          hook: es
+            ? `Lo que los compradores más preguntan sobre esta opción en ${area}`
+            : `What buyers ask most about this ${area} opportunity`,
+          caption: es
+            ? "Resumen claro de atributos sin inventar cifras ni disponibilidad no confirmada."
+            : "Clear summary of highlights without inventing unconfirmed figures or availability.",
+        },
+        {
+          format: es ? "LinkedIn 4 · Comparativa local" : "LinkedIn 4 · Local market comparison",
+          hook: es
+            ? `Cómo evaluar una propiedad en ${area} antes de agendar recorrido`
+            : `How to evaluate a ${area} property before scheduling a tour`,
+          caption: es
+            ? "Guía breve en formato post para generar comentarios y consultas calificadas."
+            : "Short checklist-style LinkedIn post built to spark comments and qualified inquiries.",
+        },
+        {
+          format: es ? "LinkedIn 5 · Invitación a recorrido" : "LinkedIn 5 · Private showing CTA",
+          hook: es
+            ? `Agenda un recorrido personalizado para conocer esta propiedad en ${area}`
+            : `Request a private walkthrough of this ${area} listing`,
+          caption: es
+            ? "Cierre directo para recibir mensajes en LinkedIn y coordinar con aprobación previa."
+            : "Direct LinkedIn CTA to collect inquiries and coordinate next steps with approval.",
+        },
+      ]
+    : [
+        {
+          format: es ? "LinkedIn 1 · Post de autoridad" : "LinkedIn 1 · Thought-leadership post",
+          hook: es
+            ? "Lo que está cambiando la forma de ganar clientes esta semana"
+            : "What is changing how service businesses win clients right now",
+          caption: es
+            ? "Publicación editable de 3 párrafos: contexto real, 3 aprendizajes accionables y pregunta abierta para comentarios."
+            : "Editable 3-paragraph post: real context, 3 actionable takeaways, and an open question to drive comments.",
+        },
+        {
+          format: es ? "LinkedIn 2 · Caso y proceso" : "LinkedIn 2 · Process breakdown",
+          hook: es
+            ? "Cómo pasamos de una consulta inicial a una propuesta clara sin fricción"
+            : "How we turn an inbound inquiry into a clear proposal without friction",
+          caption: es
+            ? "Estructura de post lista para personalizar con tus cifras verificadas y aprobar antes de publicar."
+            : "Post copy ready to customize with your verified numbers and approve before publishing.",
+        },
+        {
+          format: es ? "LinkedIn 3 · Pregunta frecuente + CTA" : "LinkedIn 3 · Client FAQ + CTA",
+          hook: es
+            ? "La objeción que más escuchamos antes de contratar — respondida con transparencia"
+            : "The #1 client question before hiring — answered plainly",
+          caption: es
+            ? "Copy conciso para LinkedIn con cierre directo a mensaje privado o llamada exploratoria."
+            : "Concise LinkedIn post copy with a direct call to message or book an intro call.",
+        },
+        {
+          format: es ? "LinkedIn 4 · Lección operativa" : "LinkedIn 4 · Operational lesson",
+          hook: es
+            ? "El ajuste simple que mejora el seguimiento comercial cada semana"
+            : "One simple adjustment that improves client follow-up every week",
+          caption: es
+            ? "Borrador breve con pasos concretos y sin promesas infladas; editable antes de publicar."
+            : "Short draft with concrete steps and no inflated claims; edit any line before approving.",
+        },
+        {
+          format: es ? "LinkedIn 5 · Oferta clara + invitación" : "LinkedIn 5 · Clear offer + invite",
+          hook: es
+            ? "Si estás buscando resultados más predecibles este mes, empieza por aquí"
+            : "If you want more predictable client results this month, start here",
+          caption: es
+            ? "Post de cierre directo para invitar a conversar por mensaje privado."
+            : "Direct closing post inviting qualified readers to start a conversation via DM.",
+        },
+      ];
 
-  const carouselTemplates: { format: string; hook: string; caption: string }[] = [
-    {
-      format: es ? "Carrusel 1 · Portada + 5 slides" : "Carousel 1 · Cover + 5 slides",
-      hook: es
-        ? "Slide 1: 5 pasos para mejorar tus resultados sin perder tiempo"
-        : "Slide 1: 5 steps to improve results without wasting time",
-      caption: es
-        ? "Estructura slide por slide (portada, 3 puntos clave, prueba y slide final con CTA). Edita cada texto antes de aprobar."
-        : "Slide-by-slide outline (cover, 3 key points, proof, and closing CTA slide). Edit any slide before approving.",
-    },
-    {
-      format: es ? "Carrusel 2 · Comparativa visual" : "Carousel 2 · Visual breakdown",
-      hook: es
-        ? "Slide 1: Antes vs. después de ordenar tu proceso comercial"
-        : "Slide 1: Before vs. after streamlining your client workflow",
-      caption: es
-        ? "Guía visual de 6 slides con titulares cortos y caption listo para guardar o compartir."
-        : "6-slide visual guide with concise headlines and a save-worthy caption.",
-    },
-    {
-      format: es ? "Carrusel 3 · Checklist accionable" : "Carousel 3 · Actionable checklist",
-      hook: es
-        ? "Slide 1: Checklist rápido antes de lanzar tu próxima campaña"
-        : "Slide 1: Quick checklist before launching your next campaign",
-      caption: es
-        ? "Checklist editable en formato carrusel para generar guardados y consultas por DM."
-        : "Editable checklist formatted for carousel slides to drive saves and DM inquiries.",
-    },
-  ];
+  const carouselTemplates: { format: string; hook: string; caption: string }[] = isPropertyContext
+    ? [
+        {
+          format: es ? "Carrusel 1 · Portada de propiedad + 5 slides" : "Carousel 1 · Property cover + 5 slides",
+          hook: es
+            ? `Slide 1: Descubre esta propiedad en ${area} en 5 slides`
+            : `Slide 1: Tour this ${area} listing in 5 slides`,
+          caption: es
+            ? "Estructura slide por slide (portada, ubicación, 3 atributos clave y CTA para agendar visita)."
+            : "Slide-by-slide outline (cover, location, 3 key features, and closing CTA to request a showing).",
+        },
+        {
+          format: es ? "Carrusel 2 · Ventajas de la zona" : "Carousel 2 · Neighborhood highlights",
+          hook: es
+            ? `Slide 1: Qué hace atractiva esta ubicación en ${area}`
+            : `Slide 1: What makes this ${area} location stand out`,
+          caption: es
+            ? "6 slides editables enfocados en conectividad, estilo de vida y puntos de interés verificados."
+            : "6 editable slides highlighting connectivity, lifestyle, and verified nearby points of interest.",
+        },
+        {
+          format: es ? "Carrusel 3 · Checklist del comprador" : "Carousel 3 · Buyer checklist",
+          hook: es
+            ? `Slide 1: 5 cosas que revisar al visitar una propiedad en ${area}`
+            : `Slide 1: 5 things to check when touring a ${area} property`,
+          caption: es
+            ? "Carrusel educativo diseñado para generar guardados y mensajes directos."
+            : "Educational carousel designed to drive saves and qualified buyer DMs.",
+        },
+        {
+          format: es ? "Carrusel 4 · Resumen de atributos" : "Carousel 4 · Feature breakdown",
+          hook: es
+            ? `Slide 1: Detalles que definen el valor de este inmueble en ${area}`
+            : `Slide 1: Key details that define this ${area} property's value`,
+          caption: es
+            ? "Slides limpios y objetivos sin inventar precios ni disponibilidad."
+            : "Clean, objective slides without inventing unconfirmed pricing or availability.",
+        },
+        {
+          format: es ? "Carrusel 5 · Paso a paso para agendar" : "Carousel 5 · Next steps to tour",
+          hook: es
+            ? `Slide 1: Cómo solicitar información o visita para ${area}`
+            : `Slide 1: How to request details or a private tour in ${area}`,
+          caption: es
+            ? "Cierre en 4 slides con llamado claro a escribir y aprobar cada paso."
+            : "4-slide closing deck with a clear call to message and confirm next steps.",
+        },
+      ]
+    : [
+        {
+          format: es ? "Carrusel 1 · Portada + 5 slides" : "Carousel 1 · Cover + 5 slides",
+          hook: es
+            ? "Slide 1: 5 pasos para mejorar tus resultados sin perder tiempo"
+            : "Slide 1: 5 steps to improve results without wasting time",
+          caption: es
+            ? "Estructura slide por slide (portada, 3 puntos clave, prueba y slide final con CTA). Edita cada texto antes de aprobar."
+            : "Slide-by-slide outline (cover, 3 key points, proof, and closing CTA slide). Edit any slide before approving.",
+        },
+        {
+          format: es ? "Carrusel 2 · Comparativa visual" : "Carousel 2 · Visual breakdown",
+          hook: es
+            ? "Slide 1: Antes vs. después de ordenar tu proceso comercial"
+            : "Slide 1: Before vs. after streamlining your client workflow",
+          caption: es
+            ? "Guía visual de 6 slides con titulares cortos y caption listo para guardar o compartir."
+            : "6-slide visual guide with concise headlines and a save-worthy caption.",
+        },
+        {
+          format: es ? "Carrusel 3 · Checklist accionable" : "Carousel 3 · Actionable checklist",
+          hook: es
+            ? "Slide 1: Checklist rápido antes de lanzar tu próxima campaña"
+            : "Slide 1: Quick checklist before launching your next campaign",
+          caption: es
+            ? "Checklist editable en formato carrusel para generar guardados y consultas por DM."
+            : "Editable checklist formatted for carousel slides to drive saves and DM inquiries.",
+        },
+        {
+          format: es ? "Carrusel 4 · Preguntas frecuentes" : "Carousel 4 · Client FAQ deck",
+          hook: es
+            ? "Slide 1: 4 dudas comunes antes de contratar (y respuestas claras)"
+            : "Slide 1: 4 common questions before hiring (and clear answers)",
+          caption: es
+            ? "Slides cortos que responden objeciones con transparencia y cierran con CTA."
+            : "Short slides answering common objections transparently with a direct CTA.",
+        },
+        {
+          format: es ? "Carrusel 5 · Proceso paso a paso" : "Carousel 5 · Step-by-step workflow",
+          hook: es
+            ? "Slide 1: Así entregamos un proyecto de inicio a fin"
+            : "Slide 1: How we deliver a client project start to finish",
+          caption: es
+            ? "Recorrido visual en 5 slides listo para editar con tus detalles verificados."
+            : "5-slide visual walkthrough ready to customize with your verified details.",
+        },
+      ];
 
   const activeTemplates = wantsLinkedIn
     ? linkedInTemplates
