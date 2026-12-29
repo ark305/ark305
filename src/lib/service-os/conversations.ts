@@ -139,8 +139,8 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
     !hasBusinessSignal;
 
   if (isGratitudeOrAck || isGreetingOrCasual) return "analyze_info";
-  if (isExplicitScriptOrCopyRequest) return "generate_content";
   if (hasAnalysisSignal && !hasExplicitBookingVerb) return "analyze_info";
+  if (isExplicitScriptOrCopyRequest) return "generate_content";
   if (hasServiceHireVerb && hasPhysicalOrProductionDeliverable) return "hire_service";
   if (hasBusinessSignal && !hasPhysicalOrProductionDeliverable) return "business_task";
   if (hasContentGenSignal && !hasPhysicalOrProductionDeliverable) return "generate_content";
