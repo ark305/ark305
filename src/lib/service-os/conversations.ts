@@ -433,8 +433,11 @@ export function buildContextualQuoteProposal(input: {
   const numWords = "one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez";
   const reelCountMatch = q.match(new RegExp(`\\b(\\d+|${numWords})\\s+(reels?|videos?|clips?)\\b`, "i"));
   const scriptCountMatch = q.match(
+    new RegExp(`\\b(\\d+|${numWords})\\s+(?:reel\\s+)?(scripts?|hooks?|guiones?)\\b`, "i"),
+  );
+  const postCountMatch = q.match(
     new RegExp(
-      `\\b(\\d+|${numWords})\\s+(?:reel\\s+|linkedin\\s+)?(scripts?|hooks?|guiones?|posts?|publicaciones?|carousels?|carruseles?)\\b`,
+      `\\b(\\d+|${numWords})\\s+(?:linkedin\\s+)?(posts?|publicaciones?|carousels?|carruseles?)\\b`,
       "i",
     ),
   );
@@ -466,7 +469,10 @@ export function buildContextualQuoteProposal(input: {
     return Math.max(1, countMap[low] ?? (Number.parseInt(low, 10) || 3));
   };
   const requestedCount = parseCount(reelCountMatch?.[1]);
-  const draftCount = Math.min(5, parseCount(scriptCountMatch?.[1] ?? reelCountMatch?.[1]));
+  const draftCount = Math.min(
+    5,
+    parseCount(scriptCountMatch?.[1] ?? reelCountMatch?.[1] ?? postCountMatch?.[1]),
+  );
   const wantsReels = Boolean(reelCountMatch) || /\b(reels?|video|videos|videographer)\b/i.test(q);
   const isScriptOnly = intent === "generate_content" && !wantsPhoto;
 
