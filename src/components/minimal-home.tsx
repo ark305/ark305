@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { arkApiReady, formatCents, getAccessToken } from "@/lib/ark-api";
+import { formatCents } from "@/lib/ark-api";
 import type { Locale } from "@/lib/locale";
 import { savePref } from "@/lib/prefs";
 import {
@@ -308,7 +308,6 @@ export function MinimalHome({
   const [detectedIntent, setDetectedIntent] = useState<ArkIntent>("analyze_info");
   const [intentOverridden, setIntentOverridden] = useState(false);
   const [intentPickerOpen, setIntentPickerOpen] = useState(false);
-  const [hasLiveSession, setHasLiveSession] = useState(false);
   const [streamedReply, setStreamedReply] = useState("");
   const [listening, setListening] = useState(false);
   const [attachment, setAttachment] = useState<AttachedFile | null>(null);
@@ -471,12 +470,6 @@ export function MinimalHome({
         if (pending) setProposal((prev) => prev ?? pending);
       }
     });
-    // Live mode requires BOTH configured API and a real authenticated session — never env alone.
-    if (arkApiReady) {
-      void getAccessToken().then((token) => {
-        if (active) setHasLiveSession(Boolean(token));
-      });
-    }
     const syncFromStorage = () => {
       if (!active) return;
       const ops = loadOperations(viewerScope);
