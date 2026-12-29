@@ -85,7 +85,8 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
       q,
     );
   const hasPhysicalOrProductionDeliverable =
-    /\b(photography|photo|photos|photographer|shoot|drone|tour|staging|suv|yacht|chef|dinner|hotel|airport|flight|cleaning|remodel|fotografía|fotos|sesión|dron|recorrido|yate|cena|limpieza)\b/i.test(
+    hasFilmRequestVerb ||
+    /\b(photography|photo|photos|photographer|videographer|videógrafo|shoot|drone|tour|staging|suv|yacht|chef|dinner|hotel|airport|flight|cleaning|remodel|fotografía|fotos|sesión|dron|recorrido|yate|cena|limpieza)\b/i.test(
       q,
     );
 
@@ -111,14 +112,25 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
   const isGreetingOrCasual =
     /^(hi|hey|hello|hola|buenas|buenos días|buenas tardes|buenas noches|qué tal|como estas|cómo estás|thanks|gracias|ok|okay|listo|perfecto)\b/i.test(
       q,
-    ) && !hasPhysicalOrProductionDeliverable && !hasContentGenSignal && !hasBusinessSignal;
+    ) &&
+    !hasPhysicalOrProductionDeliverable &&
+    !hasServiceHireVerb &&
+    !hasExplicitBookingVerb &&
+    !hasContentGenSignal &&
+    !hasBusinessSignal;
 
   if (isGreetingOrCasual) return "analyze_info";
   if (hasAnalysisSignal && !hasExplicitBookingVerb) return "analyze_info";
   if (hasServiceHireVerb && hasPhysicalOrProductionDeliverable) return "hire_service";
   if (hasBusinessSignal && !hasPhysicalOrProductionDeliverable) return "business_task";
   if (hasContentGenSignal && !hasPhysicalOrProductionDeliverable) return "generate_content";
-  if (hasServiceHireVerb && /\b(hire|book|quote|contratar|cotizar|cotización|reservar|bundle|package|paquete|photographer|videographer|chef|suv|yacht|driver|cleaning|remodel)\b/i.test(q)) {
+  if (
+    hasFilmRequestVerb ||
+    (hasServiceHireVerb &&
+      /\b(hire|book|quote|contratar|cotizar|cotización|reservar|bundle|package|paquete|photographer|videographer|chef|suv|yacht|driver|cleaning|remodel)\b/i.test(
+        q,
+      ))
+  ) {
     return "hire_service";
   }
   if (q.endsWith("?") || context) {
