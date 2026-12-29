@@ -120,25 +120,38 @@ export function classifyTaskRoute(
     };
   }
 
-  if (/\b(bundle|paquete|organiza|organize|chef|dinner|cena|suv|car|auto|hotel|airport|aeropuerto|pickup|recogida|transfer|ride|flight|vuelo|driver|chofer|chauffeur|transport|transporte|crm|campaign|campaña|campana|margin|margen|quote|cotiz|proposal|propuesta|day|día|dia)\b/i.test(q)) {
+  // Service booking, provider quotes, and on-site photography/filming ALWAYS route to
+  // service planning (strong_reasoning) — never to AI video/voice generation (gpu_media).
+  const isScriptOrCopyOnly =
+    /\b(write|draft|script|scripts|caption|captions|hook|hooks|copy|escribe|redacta|guion|guiones)\b/i.test(q) &&
+    !/\b(hire|book|quote|shoot|film|filmar|grabar|contratar|cotizar|reservar|photography|photo|photos|photographer|fotografía|fotógrafo|sesión)\b/i.test(
+      q,
+    );
+
+  if (
+    !isScriptOrCopyOnly &&
+    /\b(bundle|paquete|organiza|organize|chef|dinner|cena|suv|car|auto|hotel|airport|aeropuerto|pickup|recogida|transfer|ride|flight|vuelo|driver|chofer|chauffeur|transport|transporte|crm|campaign|campaña|campana|margin|margen|quote|cotiz|proposal|propuesta|day|día|dia|hire|book|contratar|reservar|agendar|photography|photographer|photoshoot|photo|photos|fotografía|fotógrafo|fotografo|foto|fotos|sesión|sesion|shoot|videographer|videógrafo|film|filmar|grabar)\b/i.test(
+      q,
+    )
+  ) {
     return {
       prompt,
       explicitWorkflow,
       route: byId.strong_reasoning,
       reason: es
-        ? "Tarea multi-paso con planificación, proveedores y estimación."
-        : "Multi-step task requiring planning, providers, and estimation.",
+        ? "Planificación de servicio, coordinación de proveedores y cotización editable."
+        : "Service planning, provider coordination, and editable quote.",
     };
   }
 
-  if (/\b(reel|reels|video|audio|voz|voice|shoot|film|filmar|grabar|clip|clips|videographer|videógrafo|sesión|sesion|foto|photo|audiovisual|carrusel|carousel|content|contenido|linkedin|instagram)\b/i.test(q)) {
+  if (/\b(reel|reels|script|scripts|guion|guiones|video|audio|voz|voice|carrusel|carousel|content|contenido|linkedin|instagram)\b/i.test(q)) {
     return {
       prompt,
       explicitWorkflow,
       route: byId.gpu_media,
       reason: es
-        ? "Detectada producción de video, voz o estrategia de contenido."
-        : "Detected video, voice, or content production task.",
+        ? "Detectada generación de guiones, voz o estrategia de contenido."
+        : "Detected script writing, voice, or content generation task.",
     };
   }
 

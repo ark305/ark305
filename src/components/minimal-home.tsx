@@ -754,13 +754,6 @@ export function MinimalHome({
         return;
       }
 
-      const routeWorkflow: WorkflowKind | undefined =
-        approvedRoute?.id === "gpu_media"
-          ? "content_strategy"
-          : approvedRoute?.id === "code_agent"
-            ? "commercial_bundle"
-            : explicitWorkflow;
-
       const prefs = loadMemoryPrefs(viewerScope) ?? DEFAULT_PREFS;
       const conv = ensureActiveConv();
       const resolvedIntent: ArkIntent = explicitWorkflow
@@ -770,6 +763,13 @@ export function MinimalHome({
         : intentOverridden
           ? detectedIntent
           : detectArkIntent(trimmed, conv.context);
+
+      const routeWorkflow: WorkflowKind | undefined =
+        approvedRoute?.id === "gpu_media" && resolvedIntent !== "hire_service"
+          ? "content_strategy"
+          : approvedRoute?.id === "code_agent"
+            ? "commercial_bundle"
+            : explicitWorkflow;
 
       // When asking for custom services (e.g., photography + 3 reels) or quoting from a post context
       // without fixed catalog pricing, build an editable quote clearly labeled UNCONFIRMED.
