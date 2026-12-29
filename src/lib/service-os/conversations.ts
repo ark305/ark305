@@ -108,6 +108,25 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
       q,
     );
 
+  // Short acknowledgments / gratitude (e.g. "Thanks for the quote") stay conversational
+  const isGratitudeOrAck =
+    /^(thanks|thank you|thx|gracias|muchas gracias|ok|okay|got it|perfect|perfecto|listo|genial|sounds good|great)\b/i.test(
+      q,
+    ) &&
+    !/\b(hire|book|need|want|schedule|film|shoot|contratar|necesito|quiero|agendar|reservar|filmar|grabar|write|draft|script|escribe|redacta)\b/i.test(
+      q,
+    );
+
+  // Explicit script/copy-writing requests without physical booking/shoot signals stay generate_content
+  const isExplicitScriptOrCopyRequest =
+    /\b(write|draft|script|scripts|caption|captions|hook|hooks|copy|escribe|redacta|guion|guiones)\b/i.test(
+      q,
+    ) &&
+    !hasFilmRequestVerb &&
+    !/\b(hire|book|quote|shoot|filmar|grabar|contratar|cotizar|reservar|photography|photo|photos|drone|tour|staging|suv|yacht|chef|dinner|hotel|airport|flight|cleaning|remodel|fotografía|fotos|sesión|dron|recorrido|yate|cena|limpieza)\b/i.test(
+      q,
+    );
+
   // Greetings & ordinary conversational prompts never force a service transaction
   const isGreetingOrCasual =
     /^(hi|hey|hello|hola|buenas|buenos días|buenas tardes|buenas noches|qué tal|como estas|cómo estás|thanks|gracias|ok|okay|listo|perfecto)\b/i.test(
@@ -119,7 +138,8 @@ export function detectArkIntent(prompt: string, context?: PostContext): ArkInten
     !hasContentGenSignal &&
     !hasBusinessSignal;
 
-  if (isGreetingOrCasual) return "analyze_info";
+  if (isGratitudeOrAck || isGreetingOrCasual) return "analyze_info";
+  if (isExplicitScriptOrCopyRequest) return "generate_content";
   if (hasAnalysisSignal && !hasExplicitBookingVerb) return "analyze_info";
   if (hasServiceHireVerb && hasPhysicalOrProductionDeliverable) return "hire_service";
   if (hasBusinessSignal && !hasPhysicalOrProductionDeliverable) return "business_task";
