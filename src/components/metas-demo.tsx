@@ -147,13 +147,13 @@ function buildSeedGoals(locale: Locale): DemoGoal[] {
     },
     {
       id: "goal-5",
-      title: es ? "Tiempo a primera propuesta útil < 15s" : "Time to first useful proposal < 15s",
+      title: es ? "Responder nuevos leads en menos de 5 min" : "Respond to new leads under 5 min",
       category: "ops",
       progress: 100,
       targetLabel: es ? "Completada en DEMO" : "Completed in DEMO",
       nextAction: es
-        ? "Mantener monitoreo en /actividad al conectar modelos live."
-        : "Keep monitoring in /actividad once live models are connected.",
+        ? "Revisar seguimiento en Activity al conectar el CRM en vivo."
+        : "Review follow-ups in Activity once live CRM is connected.",
       owner: "ARK AI",
     },
   ];

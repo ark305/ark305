@@ -59,6 +59,7 @@ export function resolveMarket(marketId: MarketId): ArkMarket {
 }
 
 const MARKET_KEYWORDS: Record<MarketId, string[]> = {
+  miami: ["miami", "brickell", "wynwood", "coral gables", "miami beach", "coconut grove", "design district", "305"],
   "bay-area": ["bay area", "san jose", "palo alto", "silicon valley", "cupertino", "mountain view"],
   "san-francisco": ["san francisco", "soma", "mission", "marina", "embarcadero", "sf"],
   nyc: ["new york", "nyc", "manhattan", "brooklyn", "soho", "midtown"],
@@ -70,6 +71,7 @@ const MARKET_KEYWORDS: Record<MarketId, string[]> = {
 };
 
 const MARKET_PRIMARY_CITIES: Record<MarketId, string[]> = {
+  miami: ["miami", "brickell", "wynwood", "coral gables", "miami beach", "coconut grove"],
   "bay-area": ["bay area", "san jose", "palo alto", "silicon valley", "cupertino", "mountain view"],
   "san-francisco": ["san francisco", "sf"],
   nyc: ["new york city", "new york", "nyc", "manhattan", "brooklyn"],
@@ -103,18 +105,23 @@ export function serviceMatchesMarket(
   return codes ? codes.some((code) => matchesWord(raw, code, true)) : false;
 }
 
-export function detectMarketFromPrompt(prompt: string, fallback: MarketId): MarketId {
+export function detectExplicitMarketFromText(text: string): MarketId | null {
+  if (!text.trim()) return null;
   // Pass 1: explicit city/metro names always take precedence over neighborhoods or incidental words.
   for (const m of ARK_MARKETS) {
     const cities = MARKET_PRIMARY_CITIES[m.id] ?? [m.label.toLowerCase()];
-    if (cities.some((c) => matchesWord(prompt, c))) return m.id;
+    if (cities.some((c) => matchesWord(text, c))) return m.id;
   }
   // Pass 2: case-sensitive uppercase metro codes (DC, LA).
   for (const m of ARK_MARKETS) {
     const codes = MARKET_UPPER_CODES[m.id];
-    if (codes?.some((code) => matchesWord(prompt, code, true))) return m.id;
+    if (codes?.some((code) => matchesWord(text, code, true))) return m.id;
   }
-  return fallback;
+  return null;
+}
+
+export function detectMarketFromPrompt(prompt: string, fallback: MarketId): MarketId {
+  return detectExplicitMarketFromText(prompt) ?? fallback;
 }
 
 export function selectMarketServices(
@@ -328,7 +335,7 @@ export async function runNearbyCapacityTool(
     return {
       data: {
         activeCount: res.items.length,
-        names: res.items.map(() => (ctx.locale === "es" ? "Proveedor verificado" : "Verified provider")),
+        names: res.items.map(() => (ctx.locale === "es" ? "Proveedor del catálogo" : "Catalog provider")),
         providerIds: res.items.map((p) => p.providerId),
       },
       source: "live",
@@ -406,11 +413,11 @@ export function runComposeExecutionItemsTool(
       id: `live-${idx + 1}-${svc.id}`,
       serviceId: svc.id,
       name: svc.name,
-      providerName: es ? "Proveedor verificado" : "Verified provider",
+      providerName: es ? "Proveedor del catálogo" : "Catalog provider",
       category: svc.category,
       marketLabel: ctx.market.label,
       deliverable: svc.description ?? (es ? "Servicio activo del catálogo" : "Active catalog service"),
-      owner: es ? "Proveedor verificado" : "Verified provider",
+      owner: es ? "Proveedor del catálogo" : "Catalog provider",
       slot: slotForService(svc, idx, unverifiedLiveSlot),
       costCents: svc.priceCents,
       included: true,
@@ -451,7 +458,7 @@ export function runComposeExecutionItemsTool(
         category: "transport",
         marketLabel: ctx.market.label,
         deliverable: es ? "Traslados coordinados toda la jornada" : "Coordinated door-to-door transfers",
-        owner: es ? "Chofer verificado" : "Verified chauffeur",
+        owner: es ? "Chofer demo (SIN CONFIRMAR)" : "Demo chauffeur (UNCONFIRMED)",
         slot: slotForService(transport, 0, "10:00"),
         costCents: transport?.priceCents ?? 21000,
         included: true,
@@ -477,7 +484,7 @@ export function runComposeExecutionItemsTool(
         category: "dining",
         marketLabel: ctx.market.label,
         deliverable: es ? "Menú de temporada, compras y limpieza" : "Seasonal menu, groceries & cleanup",
-        owner: es ? "Chef privado verificado" : "Verified private chef",
+        owner: es ? "Chef privado demo (SIN CONFIRMAR)" : "Demo private chef (UNCONFIRMED)",
         slot: slotForService(dining, 2, "19:30"),
         costCents: dining?.priceCents ?? 48000,
         included: true,
@@ -520,7 +527,7 @@ export function runComposeExecutionItemsTool(
         category: "content",
         marketLabel: ctx.market.label,
         deliverable: es ? "3 videos verticales + 3 anuncios editados" : "3 vertical videos + 3 edited ad creatives",
-        owner: es ? "Productor local verificado" : "Verified local producer",
+        owner: es ? "Productor local demo (SIN CONFIRMAR)" : "Demo local producer (UNCONFIRMED)",
         slot: slotForService(content, 0, es ? "Semana 2" : "Week 2"),
         costCents: 110000,
         included: true,

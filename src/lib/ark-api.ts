@@ -74,6 +74,7 @@ export type OffDutyResult = {
 };
 
 export type MarketId =
+  | "miami"
   | "bay-area"
   | "san-francisco"
   | "nyc"
@@ -91,6 +92,7 @@ export type ArkMarket = {
 };
 
 export const ARK_MARKETS: readonly ArkMarket[] = [
+  { id: "miami", label: "Miami", latitude: 25.7617, longitude: -80.1918 },
   { id: "bay-area", label: "Bay Area (San Jose)", latitude: 37.3382, longitude: -121.8863 },
   { id: "san-francisco", label: "San Francisco", latitude: 37.7749, longitude: -122.4194 },
   { id: "nyc", label: "New York City", latitude: 40.7128, longitude: -74.006 },
@@ -479,6 +481,7 @@ export function getDemoProviderServices(locale: "es" | "en"): ProviderService[] 
 export type DemoNearbyProvider = NearbyProvider & { label: string; area: string; category: ServiceCategory };
 
 const DEMO_MARKET_AREAS: Record<MarketId, [string, string, string, string]> = {
+  miami: ["Brickell", "Wynwood", "Coral Gables", "Design District"],
   "bay-area": ["Downtown San Jose", "Santana Row", "Palo Alto", "Mountain View"],
   "san-francisco": ["SoMa", "Financial District", "Marina", "Mission"],
   nyc: ["Midtown", "SoHo", "Tribeca", "Williamsburg"],

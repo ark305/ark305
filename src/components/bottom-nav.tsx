@@ -94,7 +94,7 @@ export function BottomNav({
   return (
     <nav
       aria-label={labels.label}
-      className="fixed bottom-[calc(14px+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[min(520px,calc(100%-24px))] -translate-x-1/2 gap-0.5 rounded-full border border-[#33333a] bg-[#18181c]/88 p-1.5 shadow-[0_16px_44px_rgba(0,0,0,0.6)] backdrop-blur-xl lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[228px] lg:translate-x-0 lg:flex-col lg:items-stretch lg:gap-1.5 lg:rounded-none lg:border-0 lg:border-r lg:border-[#26262b] lg:bg-[#0d0d0f]/96 lg:px-3.5 lg:pt-[88px] lg:pb-5 lg:shadow-none"
+      className="fixed bottom-[calc(14px+env(safe-area-inset-bottom))] left-1/2 z-40 flex w-[min(520px,calc(100%-24px))] -translate-x-1/2 gap-0.5 rounded-full border border-[#33333a] bg-[#18181c]/88 p-1.5 shadow-[0_16px_44px_rgba(0,0,0,0.6)] backdrop-blur-xl transition-transform duration-150 max-lg:[[data-keyboard-open='true']_&]:pointer-events-none max-lg:[[data-keyboard-open='true']_&]:translate-y-[140%] lg:top-0 lg:right-auto lg:bottom-0 lg:left-0 lg:w-[228px] lg:translate-x-0 lg:flex-col lg:items-stretch lg:gap-1.5 lg:rounded-none lg:border-0 lg:border-r lg:border-[#26262b] lg:bg-[#0d0d0f]/96 lg:px-3.5 lg:pt-[88px] lg:pb-5 lg:shadow-none"
     >
       {items.map((item) => {
         const on = active === item.id;
