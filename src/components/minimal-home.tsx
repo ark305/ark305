@@ -773,7 +773,12 @@ export function MinimalHome({
 
       // When asking for custom services (e.g., photography + 3 reels) or quoting from a post context
       // without fixed catalog pricing, build an editable quote clearly labeled UNCONFIRMED.
+      const hasMultiServiceSignal =
+        /\b(chef|dinner|cena|suv|yacht|yate|driver|chofer|chauffeur|hotel|airport|aeropuerto|flight|vuelo|cleaning|limpieza|remodel|bundle|paquete)\b/i.test(
+          trimmed,
+        );
       const asksCustomProduction =
+        !hasMultiServiceSignal &&
         /\b(photography|photographer|photo|photos|reels?|videographer|videógrafo|shoot|film|filmar|grabar|clips?|fotografía|fotos|sesión)\b/i.test(
           trimmed,
         );
