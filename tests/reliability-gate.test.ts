@@ -252,6 +252,20 @@ describe("ARK305 Reliability Gate — Intent & Route Separation", () => {
       assert.equal(proposal.contentDrafts.length, 3);
       assert.doesNotMatch(proposal.contentDrafts[0].format, /Property/i);
     }
+
+    const linkedInProposal = buildContextualQuoteProposal({
+      prompt: "Write a LinkedIn post for my agency",
+      intent: "generate_content",
+      locale: "en",
+      marketId: "miami",
+      marketLabel: "Miami",
+      mode: "demo",
+      conversationId: "conv-linkedin",
+      marginPct: 20,
+    });
+    assert.equal(linkedInProposal.items.length, 0);
+    assert.equal(linkedInProposal.contentDrafts[0].channel, "LinkedIn");
+    assert.match(linkedInProposal.contentDrafts[0].format, /^LinkedIn 1/);
   });
 
   it("keeps ordinary chat, greetings, acknowledgments, and explanatory questions conversational (analyze_info)", () => {

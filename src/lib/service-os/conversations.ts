@@ -564,14 +564,27 @@ export function buildContextualQuoteProposal(input: {
         },
       ];
 
+  const wantsLinkedIn = /\blinkedin\b/i.test(q) && !/\breels?\b/i.test(q);
+  const wantsCarousel = /\b(carousel|carrusel)\b/i.test(q) && !/\breels?\b/i.test(q);
+  const draftChannel: ContentDraft["channel"] = wantsLinkedIn
+    ? "LinkedIn"
+    : wantsCarousel
+      ? "Carousel / Shorts"
+      : "Instagram Reels";
+
   const contentDrafts: ContentDraft[] =
     intent === "generate_content" || wantsReels || Boolean(scriptCountMatch)
       ? Array.from({ length: draftCount }, (_, idx) => {
           const tpl = draftTemplates[idx % draftTemplates.length];
+          const formatLabel = wantsLinkedIn
+            ? tpl.format.replace(/^Reel\s+\d+/i, `LinkedIn ${idx + 1}`)
+            : wantsCarousel
+              ? tpl.format.replace(/^Reel\s+\d+/i, es ? `Carrusel ${idx + 1}` : `Carousel ${idx + 1}`)
+              : tpl.format;
           return {
             id: `cd-${Date.now()}-${idx + 1}`,
-            channel: "Instagram Reels",
-            format: tpl.format,
+            channel: draftChannel,
+            format: formatLabel,
             hook: tpl.hook,
             caption: tpl.caption,
             collabSuggestion: context ? `@${context.authorHandle}` : "@ark305",
