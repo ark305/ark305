@@ -369,10 +369,14 @@ export function buildContextualQuoteProposal(input: {
 
   const propertyPattern =
     /\b(property|listing|real estate|condo|house|penthouse|villa|apartment|propiedad|inmueble|bienes raíces|departamento|casa)\b/i;
+  const namesNewNonPropertySubject =
+    /\b(for (?:my |a |our |the )?(?:business|bakery|restaurant|cafe|salon|gym|brand|agency|clinic|store|shop|startup|company|coaching|studio)|para (?:mi |un |nuestro )?(?:negocio|panadería|restaurante|café|salón|marca|agencia|clínica|tienda|empresa))\b/i.test(
+      q,
+    );
   const isPropertyContext =
     Boolean(context) ||
     propertyPattern.test(q) ||
-    (Boolean(priorContextText) && propertyPattern.test(priorContextText ?? ""));
+    (!namesNewNonPropertySubject && Boolean(priorContextText) && propertyPattern.test(priorContextText ?? ""));
 
   const draftTemplates: { format: string; hook: string; caption: string }[] = isPropertyContext
     ? [
