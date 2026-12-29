@@ -463,8 +463,13 @@ export function buildContextualQuoteProposal(input: {
     /\b(for (?:my |a |our |the )?(?:business|bakery|restaurant|cafe|salon|gym|brand|agency|clinic|store|shop|startup|company|coaching|studio)|para (?:mi |un |nuestro )?(?:negocio|panadería|restaurante|café|salón|marca|agencia|clínica|tienda|empresa))\b/i.test(
       q,
     );
+  const contextIsProperty = Boolean(
+    context &&
+      (propertyPattern.test(context.caption) ||
+        propertyPattern.test(context.category ?? "")),
+  );
   const isPropertyContext =
-    Boolean(context) ||
+    contextIsProperty ||
     propertyPattern.test(q) ||
     (!namesNewNonPropertySubject && Boolean(priorContextText) && propertyPattern.test(priorContextText ?? ""));
 
