@@ -1010,9 +1010,16 @@ export function MinimalHome({
     </header>
   );
 
-  if (chatTab === "inbox") {
-    return (
-      <div className="mx-auto flex min-h-[calc(100dvh-104px)] w-full max-w-[780px] flex-col gap-5 px-4 pt-3 pb-10 lg:max-w-[1100px]">
+  return (
+    <>
+      <div
+        className={
+          chatTab === "inbox"
+            ? "mx-auto flex min-h-[calc(100dvh-104px)] w-full max-w-[780px] flex-col gap-5 px-4 pt-3 pb-10 lg:max-w-[1100px]"
+            : "hidden"
+        }
+        aria-hidden={chatTab !== "inbox"}
+      >
         {topHeader}
         <TeamInboxDemo
           locale={locale}
@@ -1023,18 +1030,20 @@ export function MinimalHome({
           }}
         />
       </div>
-    );
-  }
 
-  return (
-    <div
-      style={
-        vvStyle
-          ? { height: `${vvStyle.height}px`, top: `${vvStyle.top}px`, bottom: "auto" }
-          : undefined
-      }
-      className="fixed inset-0 z-30 flex flex-col bg-[#050505] lg:left-[228px]"
-    >
+      <div
+        style={
+          chatTab === "ark" && vvStyle
+            ? { height: `${vvStyle.height}px`, top: `${vvStyle.top}px`, bottom: "auto" }
+            : undefined
+        }
+        className={
+          chatTab === "ark"
+            ? "fixed inset-0 z-30 flex flex-col bg-[#050505] lg:left-[228px]"
+            : "hidden"
+        }
+        aria-hidden={chatTab !== "ark"}
+      >
       {/* Quiet Top Bar */}
       <div className="shrink-0 border-b border-[#1c1c20] bg-[#050505]/95 px-4 pt-[max(12px,env(safe-area-inset-top))] pb-2.5 backdrop-blur-xl">
         {topHeader}
@@ -1782,5 +1791,6 @@ export function MinimalHome({
         </form>
       </div>
     </div>
+    </>
   );
 }
