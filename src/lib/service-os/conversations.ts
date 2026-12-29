@@ -254,10 +254,18 @@ export function resolveConversationMarket(input: {
   prompt: string;
   priorUserText?: string;
   activeProposalMarketId?: MarketId;
+  activeProposalMarketLabel?: string;
   postContext?: PostContext;
   fallbackMarketId: MarketId;
 }): { marketId: MarketId; marketLabel: string; overriddenByExplicitLocation: boolean } {
-  const { prompt, priorUserText, activeProposalMarketId, postContext, fallbackMarketId } = input;
+  const {
+    prompt,
+    priorUserText,
+    activeProposalMarketId,
+    activeProposalMarketLabel,
+    postContext,
+    fallbackMarketId,
+  } = input;
   const contextMarketId = postContext?.location
     ? detectExplicitMarketFromText(postContext.location)
     : null;
@@ -276,7 +284,7 @@ export function resolveConversationMarket(input: {
   if (activeProposalMarketId) {
     return {
       marketId: activeProposalMarketId,
-      marketLabel: resolveMarket(activeProposalMarketId).label,
+      marketLabel: activeProposalMarketLabel || resolveMarket(activeProposalMarketId).label,
       overriddenByExplicitLocation: Boolean(
         postContext?.location && contextMarketId !== activeProposalMarketId,
       ),

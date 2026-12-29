@@ -174,6 +174,33 @@ describe("ARK305 Reliability Gate — Explicit Location Overrides Post Context",
     assert.equal(turn.marketLabel, "Bay Area (San Jose)");
     assert.equal(turn.overriddenByExplicitLocation, false);
   });
+
+  it("preserves custom uncataloged post location across location-free follow-ups", () => {
+    const orlandoPost: PostContext = {
+      postId: "post-orl-1",
+      authorHandle: "itakaark",
+      authorName: "Itaka ARK",
+      caption: "Villa listing in Orlando",
+      location: "Orlando, FL",
+    };
+
+    const turn1 = resolveConversationMarket({
+      prompt: "I need photography and 3 reels",
+      postContext: orlandoPost,
+      fallbackMarketId: "san-francisco",
+    });
+    assert.equal(turn1.marketLabel, "Orlando, FL");
+
+    const turn2 = resolveConversationMarket({
+      prompt: "Make it 5 reels",
+      priorUserText: "I need photography and 3 reels",
+      activeProposalMarketId: turn1.marketId,
+      activeProposalMarketLabel: turn1.marketLabel,
+      postContext: orlandoPost,
+      fallbackMarketId: "san-francisco",
+    });
+    assert.equal(turn2.marketLabel, "Orlando, FL");
+  });
 });
 
 describe("ARK305 Reliability Gate — Intent & Route Separation", () => {
@@ -184,6 +211,8 @@ describe("ARK305 Reliability Gate — Intent & Route Separation", () => {
       "Hi, book a videographer for 3 reels in Miami",
       "Can you film 3 reels in Miami?",
       "Film three clips of my restaurant",
+      "Book a photographer at a hotel",
+      "I need a private chef and a draft menu",
     ];
 
     for (const prompt of servicePrompts) {

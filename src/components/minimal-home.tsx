@@ -785,6 +785,7 @@ export function MinimalHome({
         prompt: contextPrompt,
         priorUserText,
         activeProposalMarketId: proposal?.marketId,
+        activeProposalMarketLabel: proposal?.marketLabel,
         postContext: conv.context,
         fallbackMarketId: prefs.marketId,
       });
