@@ -244,6 +244,62 @@ export function buildConversationalReply(
     : "I prepared an editable draft below. Any unknown pricing is explicitly labeled UNCONFIRMED, and nothing is sent or booked without your approval.";
 }
 
+const NON_CITY_WORDS = new Set([
+  "english",
+  "spanish",
+  "español",
+  "espanol",
+  "linkedin",
+  "instagram",
+  "facebook",
+  "tiktok",
+  "youtube",
+  "whatsapp",
+  "google",
+  "ark",
+  "demo",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday",
+  "sunday",
+  "january",
+  "february",
+  "march",
+  "april",
+  "may",
+  "june",
+  "july",
+  "august",
+  "september",
+  "october",
+  "november",
+  "december",
+  "my",
+  "our",
+  "the",
+  "this",
+  "that",
+  "a",
+  "an",
+]);
+
+function extractUncatalogedCity(text: string): string | null {
+  const regex =
+    /\b(?:in|en)\s+([A-ZÁÉÍÓÚÑ][a-zA-Záéíóúñ]+(?:\s+[A-ZÁÉÍÓÚÑ][a-zA-Záéíóúñ]+)?(?:,\s*[A-Z]{2})?)/g;
+  let match: RegExpExecArray | null;
+  while ((match = regex.exec(text)) !== null) {
+    const candidate = match[1].trim();
+    const firstWord = candidate.split(/[\s,]/)[0].toLowerCase();
+    if (!NON_CITY_WORDS.has(firstWord)) {
+      return candidate;
+    }
+  }
+  return null;
+}
+
 /**
  * Resolves the effective marketId and display marketLabel for a conversation turn.
  * Priority: explicit location in current prompt > active quote market > explicit
@@ -281,6 +337,18 @@ export function resolveConversationMarket(input: {
     };
   }
 
+  const uncatalogedPromptCity = extractUncatalogedCity(prompt);
+  if (uncatalogedPromptCity) {
+    return {
+      marketId: fallbackMarketId,
+      marketLabel: uncatalogedPromptCity,
+      overriddenByExplicitLocation: Boolean(
+        postContext?.location &&
+          postContext.location.toLowerCase() !== uncatalogedPromptCity.toLowerCase(),
+      ),
+    };
+  }
+
   if (activeProposalMarketId) {
     return {
       marketId: activeProposalMarketId,
@@ -298,6 +366,18 @@ export function resolveConversationMarket(input: {
       marketLabel: resolveMarket(explicitPriorMarket).label,
       overriddenByExplicitLocation: Boolean(
         postContext?.location && contextMarketId !== explicitPriorMarket,
+      ),
+    };
+  }
+
+  const uncatalogedPriorCity = extractUncatalogedCity(priorUserText ?? "");
+  if (uncatalogedPriorCity) {
+    return {
+      marketId: fallbackMarketId,
+      marketLabel: uncatalogedPriorCity,
+      overriddenByExplicitLocation: Boolean(
+        postContext?.location &&
+          postContext.location.toLowerCase() !== uncatalogedPriorCity.toLowerCase(),
       ),
     };
   }
@@ -350,7 +430,10 @@ export function buildContextualQuoteProposal(input: {
   const numWords = "one|two|three|four|five|six|seven|eight|nine|ten|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez";
   const reelCountMatch = q.match(new RegExp(`\\b(\\d+|${numWords})\\s+(reels?|videos?|clips?)\\b`, "i"));
   const scriptCountMatch = q.match(
-    new RegExp(`\\b(\\d+|${numWords})\\s+(?:reel\\s+)?(scripts?|hooks?|guiones?)\\b`, "i"),
+    new RegExp(
+      `\\b(\\d+|${numWords})\\s+(?:reel\\s+|linkedin\\s+)?(scripts?|hooks?|guiones?|posts?|publicaciones?|carousels?|carruseles?)\\b`,
+      "i",
+    ),
   );
   const countMap: Record<string, number> = {
     one: 1,

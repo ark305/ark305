@@ -267,6 +267,45 @@ describe("ARK305 Reliability Gate — Intent & Route Separation", () => {
     assert.equal(linkedInProposal.contentDrafts[0].channel, "LinkedIn");
     assert.match(linkedInProposal.contentDrafts[0].format, /^LinkedIn 1/);
     assert.doesNotMatch(linkedInProposal.contentDrafts[0].caption, /\bscript\b/i);
+
+    const nonPropertyPostLinkedIn = buildContextualQuoteProposal({
+      prompt: "Write a LinkedIn post about this post",
+      intent: "generate_content",
+      context: {
+        postId: "post-cafe-1",
+        authorHandle: "@roastlab",
+        authorName: "Roast Lab",
+        caption: "Opening our weekend espresso bar with single-origin beans",
+        location: "Miami",
+      },
+      locale: "en",
+      marketId: "miami",
+      marketLabel: "Miami",
+      mode: "demo",
+      conversationId: "conv-non-prop",
+      marginPct: 20,
+    });
+    assert.doesNotMatch(nonPropertyPostLinkedIn.contentDrafts[0].format, /Property/i);
+
+    const denverMarket = resolveConversationMarket({
+      prompt: "Write 5 LinkedIn posts for a condo in Denver",
+      fallbackMarketId: "san-francisco",
+    });
+    assert.equal(denverMarket.marketLabel, "Denver");
+    const denverLinkedIn = buildContextualQuoteProposal({
+      prompt: "Write 5 LinkedIn posts for a condo in Denver",
+      intent: "generate_content",
+      locale: "en",
+      marketId: denverMarket.marketId,
+      marketLabel: denverMarket.marketLabel,
+      mode: "demo",
+      conversationId: "conv-denver",
+      marginPct: 20,
+    });
+    assert.equal(denverLinkedIn.contentDrafts.length, 5);
+    assert.equal(new Set(denverLinkedIn.contentDrafts.map((d) => d.hook)).size, 5);
+    assert.match(denverLinkedIn.contentDrafts[0].hook, /Denver/);
+    assert.doesNotMatch(denverLinkedIn.contentDrafts[0].hook, /San Francisco/);
   });
 
   it("keeps ordinary chat, greetings, acknowledgments, and explanatory questions conversational (analyze_info)", () => {
