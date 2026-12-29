@@ -249,6 +249,23 @@ const NON_CITY_WORDS = new Set([
   "spanish",
   "español",
   "espanol",
+  "french",
+  "francés",
+  "frances",
+  "portuguese",
+  "portugués",
+  "portugues",
+  "italian",
+  "italiano",
+  "german",
+  "alemán",
+  "aleman",
+  "chinese",
+  "japanese",
+  "korean",
+  "arabic",
+  "russian",
+  "dutch",
   "linkedin",
   "instagram",
   "facebook",
@@ -337,18 +354,6 @@ export function resolveConversationMarket(input: {
     };
   }
 
-  const uncatalogedPromptCity = extractUncatalogedCity(prompt);
-  if (uncatalogedPromptCity) {
-    return {
-      marketId: fallbackMarketId,
-      marketLabel: uncatalogedPromptCity,
-      overriddenByExplicitLocation: Boolean(
-        postContext?.location &&
-          postContext.location.toLowerCase() !== uncatalogedPromptCity.toLowerCase(),
-      ),
-    };
-  }
-
   if (activeProposalMarketId) {
     return {
       marketId: activeProposalMarketId,
@@ -370,23 +375,21 @@ export function resolveConversationMarket(input: {
     };
   }
 
-  const uncatalogedPriorCity = extractUncatalogedCity(priorUserText ?? "");
-  if (uncatalogedPriorCity) {
-    return {
-      marketId: fallbackMarketId,
-      marketLabel: uncatalogedPriorCity,
-      overriddenByExplicitLocation: Boolean(
-        postContext?.location &&
-          postContext.location.toLowerCase() !== uncatalogedPriorCity.toLowerCase(),
-      ),
-    };
-  }
-
   if (postContext?.location) {
     const resolvedId = contextMarketId ?? fallbackMarketId;
     return {
       marketId: resolvedId,
       marketLabel: contextMarketId ? resolveMarket(contextMarketId).label : postContext.location,
+      overriddenByExplicitLocation: false,
+    };
+  }
+
+  const uncatalogedCity =
+    extractUncatalogedCity(prompt) ?? extractUncatalogedCity(priorUserText ?? "");
+  if (uncatalogedCity) {
+    return {
+      marketId: fallbackMarketId,
+      marketLabel: uncatalogedCity,
       overriddenByExplicitLocation: false,
     };
   }
